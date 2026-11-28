@@ -9,7 +9,7 @@ import Finale from "./Finale";
 import Evening from "./Evening";
 import { MapExplorer, NumbersBand } from "./Camp";
 import Adventures from "./Adventures";
-import { Occasions, Prints } from "./Life";
+import { Occasions } from "./Life";
 import { Booking, Clients, Foot } from "./Bottom";
 import { V2_CSS } from "./styles";
 
@@ -31,7 +31,6 @@ export default function V2Landing() {
           <Adventures />
           <MapExplorer />
           <NumbersBand />
-          <Prints />
           <Occasions />
           <Booking />
         </main>
