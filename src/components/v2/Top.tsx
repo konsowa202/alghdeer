@@ -7,7 +7,7 @@ import { ArrowDown, MessageCircle } from "lucide-react";
 import { trackContactClick } from "@/lib/analytics";
 import { EASE, useL, Video } from "./kit";
 
-export const WA = "https://wa.me/966544493991";
+export const WA = "https://wa.me/966594322226";
 
 export function Nav() {
   const { ar, L, lang, setLang } = useL();
@@ -25,7 +25,6 @@ export function Nav() {
 
   const links: [string, string][] = [
     [L("ليلتكم", "Your night"), "#evening"],
-    [L("المغامرات", "Adventures"), "#adventures"],
     [L("المخيم", "The camp"), "#camp"],
     [L("المناسبات", "Occasions"), "#occasions"],
   ];

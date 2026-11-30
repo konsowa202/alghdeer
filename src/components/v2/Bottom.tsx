@@ -64,16 +64,11 @@ export function Foot() {
         <div>
           <p className="v2-foot-h">{L("تواصل", "Contact")}</p>
           <ul className="mt-4 space-y-3">
-            {[
-              ["+966544493991", "0544493991"],
-              ["+966594322226", "0594322226"],
-            ].map(([tel, label]) => (
-              <li key={tel}>
-                <a href={`tel:${tel}`} onClick={() => trackContactClick("phone")} className="v2-foot-link">
-                  <Phone size={16} /> <span dir="ltr">{label}</span>
-                </a>
-              </li>
-            ))}
+            <li>
+              <a href="tel:+966594322226" onClick={() => trackContactClick("phone")} className="v2-foot-link">
+                <Phone size={16} /> <span dir="ltr">+966594322226</span>
+              </a>
+            </li>
             <li>
               <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => trackContactClick("whatsapp")} className="v2-foot-link">
                 <MessageCircle size={16} /> {L("واتساب", "WhatsApp")}

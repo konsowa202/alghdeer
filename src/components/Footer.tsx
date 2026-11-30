@@ -57,20 +57,12 @@ export default function Footer() {
 
           <div className="flex flex-wrap items-center gap-6 md:justify-center">
             <a
-              href="tel:+966544493991"
-              onClick={() => trackContactClick("phone")}
-              className="flex items-center gap-2.5 text-white/75 hover:text-[#cba135] transition-colors text-sm font-bold"
-            >
-              <Phone size={16} className="text-[#cba135]" />
-              <span dir="ltr">054 449 3991</span>
-            </a>
-            <a
               href="tel:+966594322226"
               onClick={() => trackContactClick("phone")}
               className="flex items-center gap-2.5 text-white/75 hover:text-[#cba135] transition-colors text-sm font-bold"
             >
               <Phone size={16} className="text-[#cba135]" />
-              <span dir="ltr">059 432 2226</span>
+              <span dir="ltr">+966594322226</span>
             </a>
             <div className="flex items-center gap-2 text-white/60 text-xs sm:text-sm">
               <MapPin size={16} className="text-[#cba135]" />
@@ -98,7 +90,7 @@ export default function Footer() {
               <TikTokIcon size={16} />
             </a>
             <a
-              href="https://wa.me/966544493991"
+              href="https://wa.me/966594322226"
               onClick={() => trackContactClick("whatsapp")}
               target="_blank"
               rel="noopener noreferrer"

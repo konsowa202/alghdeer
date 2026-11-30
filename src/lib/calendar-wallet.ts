@@ -71,7 +71,7 @@ export function generateIcsContent(ticket: TicketDetails): string {
     `الموعد: ${ticket.preferredAt}`,
     ticket.notes ? `ملاحظات: ${ticket.notes}` : "",
     `الموقع: مخيمات الغدير، بريمان، جدة`,
-    `هاتف الإدارة: +966544493991`,
+    `هاتف الإدارة: +966594322226`,
     `رابط الموقع: https://alghdeer.vercel.app`,
   ]
     .filter(Boolean)
@@ -136,7 +136,7 @@ export function getGoogleCalendarUrl(ticket: TicketDetails): string {
     `الموعد: ${ticket.preferredAt}`,
     ticket.notes ? `ملاحظات: ${ticket.notes}` : "",
     `الموقع: مخيمات الغدير، بريمان، جدة`,
-    `للتواصل: +966544493991`,
+    `للتواصل: +966594322226`,
   ]
     .filter(Boolean)
     .join("\n");

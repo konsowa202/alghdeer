@@ -204,10 +204,10 @@ export default function ContactBookingForm() {
   }
 
   const directWaUrl = issuedTicket
-    ? `https://wa.me/966544493991?text=${encodeURIComponent(
+    ? `https://wa.me/966594322226?text=${encodeURIComponent(
         `مرحباً مخيمات الغدير 🏕️\nأرغب بتأكيد حجز تذكرتي برقم:\n№ ${issuedTicket.id}\n• اسم الضيف: ${issuedTicket.name}\n${issuedTicket.phone !== "—" ? `• رقم الجوال: ${issuedTicket.phone}\n` : ""}${issuedTicket.email ? `• البريد: ${issuedTicket.email}\n` : ""}${issuedTicket.company !== "—" ? `• المناسبة/الجهة: ${issuedTicket.company}\n` : ""}• عدد الضيوف: ${issuedTicket.groupSize} شخص\n• موعد الفعالية: ${issuedTicket.preferredAt}\n${issuedTicket.notes ? `• ملاحظات: ${issuedTicket.notes}\n` : ""}يرجى تأكيد الحجز وإرسال تفاصيل التجهيزات والموقع.`
       )}`
-    : "https://wa.me/966544493991";
+    : "https://wa.me/966594322226";
 
   const [qrImageUrl, setQrImageUrl] = useState("");
 

@@ -5,7 +5,7 @@ export type Lang = "ar" | "en";
 export type Bi = { ar: string; en: string };
 
 export const PROPOSAL_CONTACT = {
-  phones: ["0594322226", "0544493991"],
+  phones: ["+966594322226"],
   website: "www.alghder.com",
   social: "@alghdeer_sa",
   location: { ar: "جدة — طريق بريمان", en: "Jeddah — Briman Road" } as Bi,

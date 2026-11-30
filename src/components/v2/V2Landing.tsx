@@ -8,7 +8,6 @@ import Cinema from "./Cinema";
 import Finale from "./Finale";
 import Evening from "./Evening";
 import { MapExplorer, NumbersBand } from "./Camp";
-import Adventures from "./Adventures";
 import { Occasions } from "./Life";
 import { Booking, Clients, Foot } from "./Bottom";
 import { V2_CSS } from "./styles";
@@ -28,7 +27,6 @@ export default function V2Landing() {
           <Ticker />
           <Evening />
           <Cinema />
-          <Adventures />
           <MapExplorer />
           <NumbersBand />
           <Occasions />
