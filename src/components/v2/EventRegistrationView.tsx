@@ -23,6 +23,7 @@ import {
   RotateCcw,
   Sparkles,
   Star,
+  Tag,
   Ticket,
   User,
   UsersRound,
@@ -190,7 +191,7 @@ export default function EventRegistrationView({
 
   const waConfirmUrl = issuedReg
     ? `${WA}?text=${encodeURIComponent(
-        `مرحباً مخيم الغدير 🏕️\nسجّلت في فعالية: ${eventTitle}\n• رقم التذكرة: ${issuedReg.id}\n• الاسم: ${issuedReg.name}\n• النوع: ${issuedReg.mode === "individual" ? "تذكرة فردية (1 شخص)" : `تذكرة جماعية (${issuedReg.groupSize} أشخاص)`}\n• الموعد: ${formattedDate}`
+        `مرحباً مخيم الغدير 🏕️\nسجّلت في فعالية: ${eventTitle}\n• رقم التذكرة: ${issuedReg.id}\n• الاسم: ${issuedReg.name}\n• النوع: ${issuedReg.mode === "individual" ? "تذكرة فردية (1 شخص)" : `تذكرة جماعية (${issuedReg.groupSize} أشخاص)`}${event.showPrice ? `\n• السعر: ${event.pricePerPerson > 0 ? `${Math.round(event.pricePerPerson * issuedReg.groupSize * 100) / 100} ر.س` : "مجاني"}` : ""}\n• الموعد: ${formattedDate}`
       )}`
     : WA;
 
@@ -285,6 +286,14 @@ export default function EventRegistrationView({
                     </>
                   )}
                 </span>
+                {event.showPrice ? (
+                  <span className="inline-flex items-center gap-2 rounded-full bg-[#B5382A] px-4 py-1.5 text-sm font-black text-[#FBF5E6] shadow-sm">
+                    <Tag size={14} />
+                    {event.pricePerPerson > 0
+                      ? L(`${n(event.pricePerPerson)} ر.س / للفرد`, `SAR ${event.pricePerPerson} / guest`)
+                      : L("دخول مجاني", "Free Entry")}
+                  </span>
+                ) : null}
                 {event.spotsLeft !== null ? (
                   <span className="v2-chip inline-flex items-center gap-1.5 font-bold">
                     <Clock size={14} className="text-[#B5382A]" />
@@ -420,6 +429,24 @@ export default function EventRegistrationView({
                           </span>
                           <span className="text-sm font-bold text-[#1F1812]">{formattedDate}</span>
                         </div>
+
+                        {event.showPrice ? (
+                          <div className="sm:col-span-2 border-b border-[#1F1812]/15 pb-1.5 flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold text-[#5C4A36]">
+                              {L("سعر التذكرة:", "Ticket Price:")}
+                            </span>
+                            <span className="text-sm font-black text-[#B5382A]">
+                              {event.pricePerPerson > 0
+                                ? issuedReg.groupSize > 1
+                                  ? L(
+                                      `${n(Math.round(event.pricePerPerson * issuedReg.groupSize * 100) / 100)} ر.س (${n(event.pricePerPerson)} × ${n(issuedReg.groupSize)})`,
+                                      `SAR ${Math.round(event.pricePerPerson * issuedReg.groupSize * 100) / 100} (${event.pricePerPerson} × ${issuedReg.groupSize})`
+                                    )
+                                  : L(`${n(event.pricePerPerson)} ر.س`, `SAR ${event.pricePerPerson}`)
+                                : L("دخول مجاني", "Free Entry")}
+                            </span>
+                          </div>
+                        ) : null}
                       </div>
 
                       {/* Pass Download & Calendar Actions */}
@@ -721,6 +748,43 @@ export default function EventRegistrationView({
                           </div>
                         ) : null}
                       </div>
+
+                      {/* Live Price Summary (Only when showPrice is enabled) */}
+                      {event.showPrice ? (
+                        <div className="rounded-2xl border-[1.5px] border-[rgba(140,106,28,0.35)] bg-[#F4EAD2]/70 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <p className="text-xs font-bold text-[#5C4A36] flex items-center gap-1.5">
+                              <Tag size={14} className="text-[#B5382A]" />
+                              {L("رسوم التذكرة", "Ticket Price")}
+                            </p>
+                            {event.priceNoteAr || event.priceNoteEn ? (
+                              <p className="text-xs font-semibold text-[#8C6A1C] mt-0.5">
+                                {ar
+                                  ? event.priceNoteAr || event.priceNoteEn
+                                  : event.priceNoteEn || event.priceNoteAr}
+                              </p>
+                            ) : null}
+                          </div>
+                          <div className="text-end">
+                            <p className="text-lg font-black text-[#1F1812]">
+                              {event.pricePerPerson > 0
+                                ? L(
+                                    `${n(Math.round(event.pricePerPerson * (event.mode === "group" ? groupSize : 1) * 100) / 100)} ر.س`,
+                                    `SAR ${Math.round(event.pricePerPerson * (event.mode === "group" ? groupSize : 1) * 100) / 100}`
+                                  )
+                                : L("دخول مجاني", "Free Entry")}
+                            </p>
+                            {event.pricePerPerson > 0 && event.mode === "group" && groupSize > 1 ? (
+                              <p className="text-[11px] font-bold text-[#5C4A36]">
+                                {L(
+                                  `${n(event.pricePerPerson)} ر.س × ${n(groupSize)} أفراد`,
+                                  `SAR ${event.pricePerPerson} × ${groupSize} guests`
+                                )}
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : null}
 
                       {/* Submit CTA */}
                       <div className="pt-2 space-y-3">

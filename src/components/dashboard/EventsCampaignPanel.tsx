@@ -24,6 +24,7 @@ import {
   Search,
   Settings2,
   Sparkles,
+  Tag,
   Ticket,
   Trash2,
   User,
@@ -69,6 +70,10 @@ type EditorDraft = {
   maxGroupSize: number;
   capacity: number;
   showOnLanding: boolean;
+  showPrice: boolean;
+  pricePerPerson: number;
+  priceNoteAr: string;
+  priceNoteEn: string;
   isOpen: boolean;
   autoConfirm: boolean;
   fields: EventFieldConfig[];
@@ -104,6 +109,10 @@ function makeEmptyDraft(): EditorDraft {
     maxGroupSize: 15,
     capacity: 60,
     showOnLanding: false,
+    showPrice: false,
+    pricePerPerson: 0,
+    priceNoteAr: "",
+    priceNoteEn: "",
     isOpen: true,
     autoConfirm: false,
     fields: cloneDefaultFields(["full_name", "phone", "email", "tiktok", "instagram"]),
@@ -129,6 +138,10 @@ function campaignToDraft(c: EventCampaignSummary): EditorDraft {
     maxGroupSize: c.maxGroupSize,
     capacity: c.capacity,
     showOnLanding: c.showOnLanding,
+    showPrice: Boolean(c.showPrice),
+    pricePerPerson: Number(c.pricePerPerson || 0),
+    priceNoteAr: c.priceNoteAr || "",
+    priceNoteEn: c.priceNoteEn || "",
     isOpen: c.isOpen,
     autoConfirm: c.autoConfirm,
     fields: c.fields.map((f) => ({ ...f, options: f.options ? [...f.options] : undefined })),
@@ -263,7 +276,7 @@ export default function EventsCampaignPanel() {
 
   async function quickPatchCampaign(
     slug: string,
-    patch: Partial<{ showOnLanding: boolean; isOpen: boolean; autoConfirm: boolean }>
+    patch: Partial<{ showOnLanding: boolean; showPrice: boolean; isOpen: boolean; autoConfirm: boolean }>
   ) {
     setBusyId(`cfg:${slug}`);
     try {
@@ -342,6 +355,7 @@ export default function EventsCampaignPanel() {
       "الحالة",
       "النوع",
       "عدد الضيوف",
+      "إجمالي السعر (ر.س)",
       "دخول البوابة",
       ...enabledFields.map((f) => f.labelAr),
       "تاريخ التسجيل",
@@ -355,6 +369,7 @@ export default function EventsCampaignPanel() {
       BOOKING_STATUS_LABELS[reg.status],
       reg.mode === "individual" ? "فردي" : "جماعي",
       reg.groupSize,
+      reg.totalPrice !== undefined ? (reg.totalPrice > 0 ? reg.totalPrice : "مجاني") : "—",
       `${reg.checkedInCount}/${reg.groupSize}`,
       ...enabledFields.map((f) => {
         if (reg.answers[f.id]) return reg.answers[f.id];
@@ -471,6 +486,10 @@ export default function EventsCampaignPanel() {
         maxGroupSize: draft.mode === "group" ? Math.max(2, draft.maxGroupSize) : 1,
         capacity: Math.max(0, Number(draft.capacity) || 0),
         showOnLanding: draft.showOnLanding,
+        showPrice: draft.showPrice,
+        pricePerPerson: Math.max(0, Number(draft.pricePerPerson) || 0),
+        priceNoteAr: draft.priceNoteAr.trim(),
+        priceNoteEn: draft.priceNoteEn.trim(),
         isOpen: draft.isOpen,
         autoConfirm: draft.autoConfirm,
         fields: draft.fields,
@@ -660,6 +679,13 @@ export default function EventsCampaignPanel() {
                           {c.showOnLanding ? "ظاهر بالموقع" : "رابط خاص فقط"}
                         </span>
 
+                        {c.showPrice ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#cba135]/15 border border-[#cba135]/30 px-2 py-0.5 text-[10px] font-bold text-[#e5c979]">
+                            <Tag size={10} />
+                            {c.pricePerPerson > 0 ? `${c.pricePerPerson} ر.س` : "مجاني"}
+                          </span>
+                        ) : null}
+
                         {!c.isOpen ? (
                           <span className="rounded-full bg-red-500/15 border border-red-400/25 px-2 py-0.5 text-[10px] font-bold text-red-300">
                             مغلق
@@ -739,6 +765,22 @@ export default function EventsCampaignPanel() {
                     >
                       {c.showOnLanding ? <Eye size={11} /> : <EyeOff size={11} />}
                       {c.showOnLanding ? "إخفاء من الموقع" : "إظهار بالموقع"}
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busyId === `cfg:${c.slug}`}
+                      onClick={() =>
+                        void quickPatchCampaign(c.slug, { showPrice: !c.showPrice })
+                      }
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[10px] font-bold border transition-colors ${
+                        c.showPrice
+                          ? "border-[#cba135]/35 bg-[#cba135]/15 text-[#e5c979] hover:bg-[#cba135]/25"
+                          : "border-white/10 bg-white/[0.04] text-white/55 hover:text-white"
+                      }`}
+                    >
+                      <Tag size={11} />
+                      {c.showPrice ? "إخفاء السعر" : "إظهار السعر"}
                     </button>
 
                     <button
@@ -980,6 +1022,11 @@ export default function EventsCampaignPanel() {
                                 >
                                   الأساور: {reg.checkedInCount}/{reg.groupSize}
                                 </span>
+                                {reg.totalPrice !== undefined ? (
+                                  <span className="rounded-full border border-[#cba135]/30 bg-[#cba135]/10 px-2 py-0.5 text-[10px] font-bold text-[#e5c979]">
+                                    {reg.totalPrice > 0 ? `${reg.totalPrice} ر.س` : "مجاني"}
+                                  </span>
+                                ) : null}
                               </div>
 
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/60">
@@ -1453,6 +1500,76 @@ export default function EventsCampaignPanel() {
                       تأكيد وتفعيل QR تلقائيًا
                     </span>
                   </label>
+                </div>
+
+                {/* Optional Pricing Controls (Show / Hide Price) */}
+                <div className="rounded-xl border border-[#cba135]/25 bg-[#cba135]/[0.04] p-3.5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={draft.showPrice}
+                        onChange={(e) => setDraft({ ...draft, showPrice: e.target.checked })}
+                        className="h-4 w-4 accent-[#cba135]"
+                      />
+                      <span className="text-xs font-black text-[#e5c979] inline-flex items-center gap-1.5">
+                        <Tag size={13} />
+                        إظهار سعر التذكرة في الموقع والفورم
+                      </span>
+                    </label>
+                    <span className="text-[10px] text-white/45">
+                      {draft.showPrice
+                        ? "سيظهر السعر في كارت الفعالية والفورم والتذكرة"
+                        : "مخفي بالكامل — لن يظهر أي سعر للزوار"}
+                    </span>
+                  </div>
+
+                  {draft.showPrice ? (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 pt-1">
+                      <div>
+                        <label className="block text-[11px] font-bold text-white/65 mb-1">
+                          السعر للفرد (ر.س — 0 = مجاني)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100000}
+                          step="any"
+                          value={draft.pricePerPerson}
+                          onChange={(e) =>
+                            setDraft({ ...draft, pricePerPerson: Number(e.target.value) })
+                          }
+                          placeholder="مثال: 150"
+                          className="w-full rounded-xl border border-white/10 bg-black/45 px-3 py-2 text-xs text-white focus:border-[#cba135] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-white/65 mb-1">
+                          ملاحظة السعر (عربي — اختياري)
+                        </label>
+                        <input
+                          type="text"
+                          value={draft.priceNoteAr}
+                          onChange={(e) => setDraft({ ...draft, priceNoteAr: e.target.value })}
+                          placeholder="مثال: شامل الضيافة والعروض"
+                          className="w-full rounded-xl border border-white/10 bg-black/45 px-3 py-2 text-xs text-white focus:border-[#cba135] focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-white/65 mb-1">
+                          Price note (English — optional)
+                        </label>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={draft.priceNoteEn}
+                          onChange={(e) => setDraft({ ...draft, priceNoteEn: e.target.value })}
+                          placeholder="e.g. Includes hospitality"
+                          className="w-full rounded-xl border border-white/10 bg-black/45 px-3 py-2 text-xs text-white focus:border-[#cba135] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               </div>
 

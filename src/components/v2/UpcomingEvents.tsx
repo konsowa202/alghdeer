@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Calendar, MapPin, Ticket, User, UsersRound } from "lucide-react";
+import { Calendar, MapPin, Tag, Ticket, User, UsersRound } from "lucide-react";
 import type { PublicEventCampaign } from "@/lib/events-types";
 import { Band, Heading, Reveal, useL } from "./kit";
 
@@ -106,6 +106,14 @@ export default function UpcomingEvents() {
                             ? L("أفراد وشركات", "Individuals & Companies")
                             : L("تسجيل جماعات", "Group")}
                       </span>
+                      {ev.showPrice ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#B5382A] px-3 py-1 text-xs font-black text-[#FBF5E6]">
+                          <Tag size={12} />
+                          {ev.pricePerPerson > 0
+                            ? L(`${n(ev.pricePerPerson)} ر.س / للفرد`, `SAR ${ev.pricePerPerson} / guest`)
+                            : L("دخول مجاني", "Free Entry")}
+                        </span>
+                      ) : null}
                       {ev.spotsLeft !== null ? (
                         <span className="v2-chip v2-chip-sm font-bold">
                           {soldOut
@@ -134,6 +142,12 @@ export default function UpcomingEvents() {
                         <MapPin size={15} className="text-[#8C6A1C] shrink-0" />
                         <span>{loc}</span>
                       </p>
+                      {ev.showPrice && (ev.priceNoteAr || ev.priceNoteEn) ? (
+                        <p className="flex items-center gap-2 m-0 text-xs font-bold text-[#8C6A1C]">
+                          <Tag size={13} className="shrink-0" />
+                          <span>{ar ? ev.priceNoteAr || ev.priceNoteEn : ev.priceNoteEn || ev.priceNoteAr}</span>
+                        </p>
+                      ) : null}
                     </div>
                   </div>
 

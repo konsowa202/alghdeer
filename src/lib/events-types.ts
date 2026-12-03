@@ -51,6 +51,13 @@ export type EventCampaign = {
   capacity: number;
   /** Whether this event appears in the "فعالياتنا القريبة" section on the landing page. */
   showOnLanding: boolean;
+  /** Whether ticket price is displayed on landing card, form, and ticket. */
+  showPrice: boolean;
+  /** Ticket price per person in SAR (0 = free when showPrice is true). */
+  pricePerPerson: number;
+  /** Optional short note displayed next to the price (e.g. "شامل الضيافة"). */
+  priceNoteAr?: string;
+  priceNoteEn?: string;
   /** Whether new registrations are accepted. */
   isOpen: boolean;
   /** If true, issued tickets start as "confirmed" (QR immediately active); otherwise "pending" until staff confirms. */
@@ -82,6 +89,8 @@ export type EventRegistrationRecord = {
   notes: string;
   eventDate: string;
   checkedInCount: number;
+  unitPrice?: number;
+  totalPrice?: number;
   createdAt: string;
   updatedAt?: string;
 };

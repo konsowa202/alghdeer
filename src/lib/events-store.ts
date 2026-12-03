@@ -44,6 +44,8 @@ type StoredRegEntry = {
   eventTitle?: string;
   mode?: EventAttendanceMode;
   answers?: Record<string, string>;
+  unitPrice?: number;
+  totalPrice?: number;
 };
 
 function dbConfig(staffAccessToken?: string) {
@@ -167,6 +169,8 @@ function parseConfigRow(row: DatabaseRow): EventCampaign | null {
       ? Math.max(1, Math.min(maxGroupSize, Math.trunc(Number(cfg.minGroupSize) || 2)))
       : 1;
   const capacity = Math.max(0, Math.min(5000, Math.trunc(Number(cfg.capacity ?? row.group_size) || 0)));
+  const rawPrice = Number(cfg.pricePerPerson);
+  const pricePerPerson = Number.isFinite(rawPrice) && rawPrice > 0 ? Math.min(100000, Math.round(rawPrice * 100) / 100) : 0;
 
   return {
     id: row.id,
@@ -186,6 +190,10 @@ function parseConfigRow(row: DatabaseRow): EventCampaign | null {
     maxGroupSize,
     capacity,
     showOnLanding: Boolean(cfg.showOnLanding),
+    showPrice: Boolean(cfg.showPrice),
+    pricePerPerson,
+    ...(stripCtrl(cfg.priceNoteAr) ? { priceNoteAr: stripCtrl(cfg.priceNoteAr).slice(0, 120) } : {}),
+    ...(stripCtrl(cfg.priceNoteEn) ? { priceNoteEn: stripCtrl(cfg.priceNoteEn).slice(0, 120) } : {}),
     isOpen: cfg.isOpen !== false,
     autoConfirm: Boolean(cfg.autoConfirm),
     fields: sanitizeFieldConfigs(cfg.fields),
@@ -239,6 +247,12 @@ function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null 
     notes: row.notes || "",
     eventDate: new Date(row.preferred_at).toISOString(),
     checkedInCount: computeCheckedInCount(row.history, row.group_size),
+    ...(typeof meta?.unitPrice === "number" && Number.isFinite(meta.unitPrice)
+      ? { unitPrice: meta.unitPrice }
+      : {}),
+    ...(typeof meta?.totalPrice === "number" && Number.isFinite(meta.totalPrice)
+      ? { totalPrice: meta.totalPrice }
+      : {}),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
   };
@@ -271,6 +285,8 @@ function buildDefaultTestEvent(): EventCampaign {
     maxGroupSize: 1,
     capacity: 60,
     showOnLanding: true,
+    showPrice: false,
+    pricePerPerson: 0,
     isOpen: true,
     autoConfirm: false,
     fields: cloneDefaultFields(["full_name", "phone", "email", "tiktok", "instagram"]),
@@ -311,6 +327,8 @@ function buildDefaultOpenEvent(): EventCampaign {
     maxGroupSize: 50,
     capacity: 200,
     showOnLanding: true,
+    showPrice: false,
+    pricePerPerson: 0,
     isOpen: true,
     autoConfirm: false,
     fields,
@@ -506,6 +524,10 @@ export type SaveEventCampaignInput = {
   maxGroupSize?: number;
   capacity?: number;
   showOnLanding?: boolean;
+  showPrice?: boolean;
+  pricePerPerson?: number;
+  priceNoteAr?: string;
+  priceNoteEn?: string;
   isOpen?: boolean;
   autoConfirm?: boolean;
   fields?: EventFieldConfig[];
@@ -538,6 +560,11 @@ export async function saveEventCampaign(
     ? new Date(parsedDate).toISOString()
     : existing?.eventDate || new Date(Date.now() + 7 * 86400000).toISOString();
 
+  const rawPrice = Number(input.pricePerPerson ?? existing?.pricePerPerson ?? 0);
+  const pricePerPerson = Number.isFinite(rawPrice) && rawPrice > 0 ? Math.min(100000, Math.round(rawPrice * 100) / 100) : 0;
+  const priceNoteAr = stripCtrl(input.priceNoteAr ?? existing?.priceNoteAr ?? "").slice(0, 120);
+  const priceNoteEn = stripCtrl(input.priceNoteEn ?? existing?.priceNoteEn ?? "").slice(0, 120);
+
   const campaign: EventCampaign = {
     id: `${CONFIG_PREFIX}${slug}`,
     slug,
@@ -556,6 +583,10 @@ export async function saveEventCampaign(
     maxGroupSize,
     capacity,
     showOnLanding: input.showOnLanding ?? existing?.showOnLanding ?? false,
+    showPrice: input.showPrice ?? existing?.showPrice ?? false,
+    pricePerPerson,
+    ...(priceNoteAr ? { priceNoteAr } : {}),
+    ...(priceNoteEn ? { priceNoteEn } : {}),
     isOpen: input.isOpen ?? existing?.isOpen ?? true,
     autoConfirm: input.autoConfirm ?? existing?.autoConfirm ?? false,
     fields: input.fields ? sanitizeFieldConfigs(input.fields) : existing?.fields || cloneDefaultFields(),
@@ -670,8 +701,21 @@ export async function createEventRegistration(
   const summaryParts = enabledFields
     .filter((f) => f.id !== "full_name" && f.id !== "phone" && f.id !== "email" && answers[f.id])
     .map((f) => `${f.labelAr}: ${answers[f.id]}`);
+  const unitPrice = event.showPrice ? event.pricePerPerson : undefined;
+  const totalPrice =
+    event.showPrice && event.pricePerPerson > 0
+      ? Math.round(event.pricePerPerson * groupSize * 100) / 100
+      : event.showPrice
+        ? 0
+        : undefined;
+  const priceSummary =
+    event.showPrice
+      ? event.pricePerPerson > 0
+        ? `السعر: ${event.pricePerPerson} ر.س × ${groupSize} = ${totalPrice} ر.س`
+        : "السعر: مجاني"
+      : "";
   const modeNote = event.mode === "individual" ? "تسجيل فردي (1 شخص)" : `تسجيل جماعي (${groupSize} أشخاص)`;
-  const notes = [modeNote, ...summaryParts].join(" | ").slice(0, 3900);
+  const notes = [modeNote, priceSummary, ...summaryParts].filter(Boolean).join(" | ").slice(0, 3900);
 
   const initialStatus: BookingStatus = event.autoConfirm ? "confirmed" : "pending";
   const createdAt = new Date().toISOString();
@@ -698,6 +742,8 @@ export async function createEventRegistration(
           eventTitle: event.titleAr,
           mode: event.mode,
           answers,
+          ...(unitPrice !== undefined ? { unitPrice } : {}),
+          ...(totalPrice !== undefined ? { totalPrice } : {}),
         },
         { status: initialStatus, at: createdAt },
       ],
