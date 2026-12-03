@@ -102,7 +102,9 @@ export default function UpcomingEvents() {
                         {ev.mode === "individual" ? <User size={12} className="text-[#CBA135]" /> : <UsersRound size={12} className="text-[#CBA135]" />}
                         {ev.mode === "individual"
                           ? L("تسجيل أفراد", "Individual")
-                          : L("تسجيل جماعات", "Group")}
+                          : ev.minGroupSize <= 1
+                            ? L("أفراد وشركات", "Individuals & Companies")
+                            : L("تسجيل جماعات", "Group")}
                       </span>
                       {ev.spotsLeft !== null ? (
                         <span className="v2-chip v2-chip-sm font-bold">

@@ -267,6 +267,14 @@ export default function EventRegistrationView({
                       <User size={15} className="text-[#2A7F78]" />
                       {L("فعالية أفراد (تذكرة لشخص واحد)", "Individual Pass (1 Guest)")}
                     </>
+                  ) : event.minGroupSize <= 1 ? (
+                    <>
+                      <UsersRound size={15} className="text-[#2A7F78]" />
+                      {L(
+                        `أفراد وشركات (${n(event.minGroupSize)}–${n(event.maxGroupSize)} شخص)`,
+                        `Individuals & Companies (${event.minGroupSize}–${event.maxGroupSize} Guests)`
+                      )}
+                    </>
                   ) : (
                     <>
                       <UsersRound size={15} className="text-[#2A7F78]" />
@@ -576,7 +584,9 @@ export default function EventRegistrationView({
                           <Ticket size={14} className="text-[#CBA135]" />
                           {event.mode === "individual"
                             ? L("تذكرة فردية • شخص واحد", "Individual • 1 Guest")
-                            : L("تذكرة جماعية", "Group Pass")}
+                            : event.minGroupSize <= 1
+                              ? L("أفراد وشركات / مجموعات", "Individuals & Companies")
+                              : L("تذكرة جماعية", "Group Pass")}
                         </span>
                       </div>
 
@@ -676,12 +686,12 @@ export default function EventRegistrationView({
                             <div>
                               <p className="text-sm font-black text-[#1F1812] flex items-center gap-2">
                                 <UsersRound size={17} className="text-[#B5382A]" />
-                                {L("عدد الأشخاص في المجموعة", "Number of Guests in Group")}
+                                {L("عدد الأفراد", "Number of Guests")}
                               </p>
                               <p className="text-xs text-[#5C4A36] mt-0.5">
                                 {L(
-                                  `المسموح من ${n(event.minGroupSize)} إلى ${n(event.maxGroupSize)} أشخاص في التذكرة الواحدة`,
-                                  `Allowed from ${event.minGroupSize} to ${event.maxGroupSize} guests per ticket`
+                                  `اختر العدد من ${n(event.minGroupSize)} إلى ${n(event.maxGroupSize)} شخص في التذكرة الواحدة`,
+                                  `Choose from ${event.minGroupSize} to ${event.maxGroupSize} guests per ticket`
                                 )}
                               </p>
                             </div>

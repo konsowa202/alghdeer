@@ -279,6 +279,46 @@ function buildDefaultTestEvent(): EventCampaign {
   };
 }
 
+function buildDefaultOpenEvent(): EventCampaign {
+  const now = new Date();
+  // Same day: Thursday, 10 December 2026 at 19:00 KSA (16:00 UTC)
+  const target = new Date("2026-12-10T16:00:00.000Z");
+  const iso = now.toISOString();
+  const slug = "alghdeer-open-night-dec10";
+  const fields = cloneDefaultFields(["full_name", "phone", "email", "company", "notes"]).map((f) =>
+    f.id === "email" || f.id === "company" || f.id === "notes"
+      ? { ...f, required: false }
+      : f
+  );
+  return {
+    id: `${CONFIG_PREFIX}${slug}`,
+    slug,
+    titleAr: "أمسية الغدير — للأفراد والشركات",
+    titleEn: "ALGHDEER Evening — Individuals & Companies",
+    subtitleAr: "تسجيل مفتوح للأفراد والعائلات والشركات تحت سماء جدة",
+    subtitleEn: "Open registration for individuals, families & companies under Jeddah's stars",
+    descriptionAr:
+      "استمتعوا بسهرة شتوية متكاملة في مخيم الغدير بطريق بريمان — جدة، تجمع الضيافة السعودية الأصيلة والعروض الحية والجلسات المفتوحة. سجّل لنفسك أو لمجموعتك وشركتك لتصدر تذكرتك المبدئية فورًا.",
+    descriptionEn:
+      "Enjoy a full winter desert evening at ALGHDEER Camp on Briman Road, Jeddah — authentic Saudi hospitality, live shows, and open-air lounges. Register solo or for your group/company to receive your provisional pass immediately.",
+    internalNote:
+      "فعالية الخميس 10 ديسمبر المفتوحة للأفراد والشركات (البيانات العادية + عدد الأفراد من 1 إلى 50) — يمكنك إظهارها أو إخفاؤها وتعديلها من الداش بورد في أي وقت.",
+    eventDate: target.toISOString(),
+    locationAr: "مخيم الغدير — طريق بريمان، جدة",
+    locationEn: "ALGHDEER Camp — Briman Road, Jeddah",
+    mode: "group",
+    minGroupSize: 1,
+    maxGroupSize: 50,
+    capacity: 200,
+    showOnLanding: true,
+    isOpen: true,
+    autoConfirm: false,
+    fields,
+    createdAt: iso,
+    updatedAt: iso,
+  };
+}
+
 function campaignToDatabaseRow(campaign: EventCampaign): DatabaseRow {
   return {
     id: `${CONFIG_PREFIX}${campaign.slug}`,
@@ -321,18 +361,20 @@ async function ensureSeeded(rows: DatabaseRow[], staffAccessToken?: string): Pro
     history: [{ type: "event_seed_sentinel", at: now }],
   };
   const defaultEvent = buildDefaultTestEvent();
+  const openEvent = buildDefaultOpenEvent();
   const eventRow = campaignToDatabaseRow(defaultEvent);
+  const openEventRow = campaignToDatabaseRow(openEvent);
   try {
     await dbRequest(
       "?on_conflict=id",
       {
         method: "POST",
         headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
-        body: JSON.stringify([sentinel, eventRow]),
+        body: JSON.stringify([sentinel, eventRow, openEventRow]),
       },
       staffAccessToken
     );
-    return [sentinel, eventRow];
+    return [sentinel, eventRow, openEventRow];
   } catch (err) {
     console.warn("[events] seed skipped/failed:", err);
     return rows;
