@@ -246,8 +246,8 @@ function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null 
 
 function buildDefaultTestEvent(): EventCampaign {
   const now = new Date();
-  const target = new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000);
-  target.setUTCHours(16, 0, 0, 0); // 19:00 KSA
+  // Thursday, 10 December 2026 at 19:00 KSA (16:00 UTC)
+  const target = new Date("2026-12-10T16:00:00.000Z");
   const iso = now.toISOString();
   const slug = "alghdeer-creators-night";
   return {

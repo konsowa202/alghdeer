@@ -31,6 +31,7 @@ interface IssuedTicket {
   preferredAt: string;
   rawDate: string;
   notes: string;
+  status?: "pending" | "confirmed" | "deposit" | "completed" | "cancelled";
 }
 
 async function sendFormSubmitCopy(ticket: IssuedTicket) {
@@ -81,7 +82,7 @@ export default function ContactBookingForm() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [company, setCompany] = useState("");
-  const [groupSize, setGroupSize] = useState("10");
+  const [groupSize, setGroupSize] = useState("20");
   const [preferredLocal, setPreferredLocal] = useState("");
   const [notes, setNotes] = useState("");
   const [website, setWebsite] = useState(""); // honeypot — must stay empty
@@ -114,6 +115,16 @@ export default function ContactBookingForm() {
       return;
     }
 
+    const parsedGroupSize = Math.floor(Number(groupSize));
+    if (!Number.isFinite(parsedGroupSize) || parsedGroupSize < 20) {
+      setError(
+        isAr
+          ? "الحد الأدنى لحجوزات الشركات والمجموعات هو 20 فردًا. للأفراد، يمكنك التسجيل في الفعاليات المنشورة."
+          : "Minimum booking size for companies & groups is 20 guests. Individuals can register in our published events."
+      );
+      return;
+    }
+
     // Never create analytics events for honeypot submissions.
     if (website) return;
 
@@ -121,7 +132,7 @@ export default function ContactBookingForm() {
 
     // Generate local unique ticket serial (e.g. ALG-4796)
     const generatedSerial = "ALG-" + Math.floor(1000 + Math.random() * 9000);
-    const guestCount = Number(groupSize) > 0 ? Number(groupSize) : 10;
+    const guestCount = parsedGroupSize;
     const formattedDate = preferredLocal
       ? new Date(preferredLocal).toLocaleString(isAr ? "ar-SA" : "en-US", {
           dateStyle: "full",
@@ -194,6 +205,7 @@ export default function ContactBookingForm() {
         preferredAt: formattedDate,
         rawDate: rawIsoDate,
         notes: notes.trim(),
+        status: "pending",
       };
       trackBooking({ occasion: company.trim(), guests: guestCount });
       sendFormSubmitCopy(ticket);
@@ -262,11 +274,11 @@ export default function ContactBookingForm() {
                     <Star size={14} className="fill-current" />
                   </div>
                   <div className="text-center">
-                    <span className="block text-[10px] tracking-[0.3em] uppercase font-bold text-[#1a1610]/60">
-                      VIP PASS CONFIRMED • تذكرة معتمدة
+                    <span className="block text-[10px] tracking-[0.22em] uppercase font-bold text-[#b5382a]">
+                      {isAr ? "PENDING CONFIRMATION • تذكرة مبدئية بانتظار التأكيد" : "PENDING CONFIRMATION • NOT YET ACTIVE"}
                     </span>
-                    <h3 className="text-xl sm:text-2xl font-black tracking-[0.12em] uppercase text-[#1a1610] leading-tight">
-                      {isAr ? "تم إصدار تذكرتك بنجاح" : "ALGHDEER VIP TICKET"}
+                    <h3 className="text-xl sm:text-2xl font-black tracking-[0.08em] uppercase text-[#1a1610] leading-tight">
+                      {isAr ? "تم إصدار تذكرتك المبدئية" : "ALGHDEER PROVISIONAL TICKET"}
                     </h3>
                   </div>
                   <span dir="ltr" className="text-xs font-mono font-black text-[#b5382a]">
@@ -274,16 +286,23 @@ export default function ContactBookingForm() {
                   </span>
                 </div>
 
-                {/* Status Callout Banner */}
-                <div className="mb-4 p-2.5 bg-[#1a1610]/[0.06] border border-[#1a1610]/15 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 size={18} className="text-emerald-700 shrink-0" />
-                    <span className="text-xs font-bold text-[#1a1610]">
-                      {isAr ? "تم تسجيل الحجز في قاعدة بيانات المخيم" : "Saved to Camp Database & Dashboard"}
-                    </span>
+                {/* Status Callout Banner — Requires Confirmation */}
+                <div className="mb-4 p-3 bg-[#b5382a]/10 border-2 border-[#b5382a]/40 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-start gap-2">
+                    <CheckCircle2 size={18} className="text-[#b5382a] shrink-0 mt-0.5" />
+                    <div className="text-xs text-[#1a1610]">
+                      <p className="font-black text-[#b5382a]">
+                        {isAr ? "تنويه هام: هذه التذكرة لا تزال بحاجة لتأكيد الإدارة" : "Important: This ticket still requires confirmation"}
+                      </p>
+                      <p className="font-semibold text-[#1a1610]/80 mt-0.5">
+                        {isAr
+                          ? "تم تسجيل طلبك في النظام، ولن يُفعّل رمز QR أو الدخول إلا بعد تأكيد الحجز من إدارة المخيم."
+                          : "Your request is saved, and QR entry will only activate once camp management confirms your booking."}
+                      </p>
+                    </div>
                   </div>
-                  <span className="text-[10px] font-mono uppercase font-bold px-2 py-0.5 bg-[#b5382a] text-[#f4ead2]">
-                    CONFIRMED
+                  <span className="text-[10px] font-mono uppercase font-bold px-2.5 py-1 bg-[#b5382a] text-[#f4ead2]">
+                    {isAr ? "بانتظار التأكيد • PENDING" : "PENDING CONFIRMATION"}
                   </span>
                 </div>
 
@@ -378,6 +397,9 @@ export default function ContactBookingForm() {
                     <p className="font-mono text-xs font-bold text-amber-200">
                       № {issuedTicket.id}
                     </p>
+                    <p className="mt-1 inline-block rounded bg-black/30 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                      {isAr ? "⏳ بانتظار تأكيد الإدارة" : "⏳ Pending Confirmation"}
+                    </p>
                   </div>
                 </div>
 
@@ -435,16 +457,30 @@ export default function ContactBookingForm() {
                     <Star size={14} className="fill-current" />
                   </div>
                   <div className="text-center">
-                    <span className="block text-[10px] tracking-[0.3em] uppercase font-bold text-[#1a1610]/60">
-                      ADMIT ONE EVENT • تذكرة حجز
+                    <span className="block text-[10px] tracking-[0.22em] uppercase font-bold text-[#b5382a]">
+                      {isAr ? "CORPORATE & GROUPS (MIN 20) • حجوزات الشركات والمجموعات" : "CORPORATE & GROUPS • MIN 20 GUESTS"}
                     </span>
-                    <h3 className="text-xl sm:text-2xl font-black tracking-[0.12em] uppercase text-[#1a1610] leading-tight">
-                      {isAr ? "تذكرة مخيم الغدير" : "ALGHDEER VIP TICKET"}
+                    <h3 className="text-xl sm:text-2xl font-black tracking-[0.08em] uppercase text-[#1a1610] leading-tight">
+                      {isAr ? "تذكرة حجز الشركات والمجموعات" : "CORPORATE & GROUP TICKET"}
                     </h3>
                   </div>
                   <span dir="ltr" className="text-[11px] font-mono font-bold text-[#1a1610]/60">
-                    № 2026
+                    MIN 20
                   </span>
+                </div>
+
+                {/* Scope & Confirmation Notice Banner */}
+                <div className="mb-5 border border-[#b5382a]/35 bg-[#b5382a]/[0.07] p-3 text-xs leading-relaxed text-[#1a1610]">
+                  <p className="font-black text-[#b5382a]">
+                    {isAr
+                      ? "مخصّص للشركات والمجموعات فقط (الحد الأدنى 20 فردًا) — الأفراد يسجلون في الفعاليات المنشورة."
+                      : "Dedicated to companies & groups only (minimum 20 guests) — individuals register in our published events."}
+                  </p>
+                  <p className="mt-1 font-semibold text-[#1a1610]/75">
+                    {isAr
+                      ? "تنويه: التذكرة التي تصدر بعد الإرسال تكون مبدئية وتحتاج لتأكيد إدارة المخيم قبل تفعيل الدخول."
+                      : "Note: Issued tickets are provisional and require management confirmation before gate entry is active."}
+                  </p>
                 </div>
 
                 {/* Form Inputs Grid */}
@@ -463,12 +499,12 @@ export default function ContactBookingForm() {
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold tracking-[0.18em] uppercase text-[#1a1610]/65 mb-1">
-                      {isAr ? "الجهة / المناسبة (اختياري)" : "Occasion / Company (Optional)"}
+                      {isAr ? "اسم الشركة / الجهة *" : "Company / Organization"}
                     </label>
                     <input
                       value={company}
                       onChange={(e) => setCompany(e.target.value)}
-                      placeholder={isAr ? "عائلة / شركة / تخرج" : "Family / Company / Private"}
+                      placeholder={isAr ? "اسم الشركة أو الجهة أو المجموعة" : "Company, team or group name"}
                       className="w-full bg-transparent border-b-2 border-[#1a1610]/25 focus:border-[#b5382a] py-1.5 text-sm font-bold text-[#1a1610] placeholder:text-[#1a1610]/30 focus:outline-none transition-colors"
                     />
                   </div>
@@ -489,16 +525,16 @@ export default function ContactBookingForm() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold tracking-[0.18em] uppercase text-[#1a1610]/65 mb-1">
-                      {t("groupSizeLabel")} *
+                    <label className="block text-[10px] font-bold tracking-[0.14em] uppercase text-[#1a1610]/70 mb-1">
+                      {isAr ? `${t("groupSizeLabel")} (الحد الأدنى 20 فرد) *` : `${t("groupSizeLabel")} (Min 20) *`}
                     </label>
                     <input
                       required
                       type="number"
-                      min={1}
+                      min={20}
                       value={groupSize}
                       onChange={(e) => setGroupSize(e.target.value)}
-                      placeholder="10"
+                      placeholder="20"
                       className="w-full bg-transparent border-b-2 border-[#1a1610]/25 focus:border-[#b5382a] py-1.5 text-sm font-bold text-[#1a1610] placeholder:text-[#1a1610]/30 focus:outline-none transition-colors"
                     />
                   </div>
@@ -587,10 +623,13 @@ export default function ContactBookingForm() {
                       {name ? name : isAr ? "اسم الضيف" : "Guest Name"}
                     </p>
                     <p className="text-[11px] text-[#f4ead2]/80 truncate">
-                      {company ? company : isAr ? "حجز مناسبة خاصة" : "Private Occasion"}
+                      {company ? company : isAr ? "حجز شركات ومجموعات" : "Corporate & Group"}
                     </p>
                     <p className="text-[11px] text-[#f4ead2]/80">
-                      {groupSize ? `${groupSize} ${isAr ? "ضيف" : "Guests"}` : isAr ? "10 ضيوف" : "10 Guests"}
+                      {groupSize ? `${groupSize} ${isAr ? "ضيف (حد أدنى 20)" : "Guests (min 20)"}` : isAr ? "20 ضيف (حد أدنى)" : "20 Guests (min)"}
+                    </p>
+                    <p className="text-[10px] font-bold text-amber-200 pt-1">
+                      {isAr ? "⏳ تحتاج تأكيد الإدارة بعد الإصدار" : "⏳ Requires confirmation"}
                     </p>
                   </div>
                 </div>
@@ -648,9 +687,9 @@ export default function ContactBookingForm() {
                 <span className="font-mono text-xs font-bold text-[#cba135] px-2.5 py-0.5 rounded-full bg-[#cba135]/15 border border-[#cba135]/30">
                   № {issuedTicket.id}
                 </span>
-                <span className="text-[11px] text-emerald-400 font-bold flex items-center gap-1">
+                <span className="text-[11px] text-amber-300 font-bold flex items-center gap-1">
                   <ShieldCheck size={13} />
-                  <span>معتمد في النظام</span>
+                  <span>{isAr ? "بانتظار تأكيد الإدارة" : "Pending Confirmation"}</span>
                 </span>
               </div>
             </div>
@@ -669,8 +708,8 @@ export default function ContactBookingForm() {
                     № {issuedTicket.id}
                   </div>
                 )}
-                <span className="block text-[10px] font-mono font-bold text-[#1a1610]/70 uppercase mt-2">
-                  SCAN AT VIP GATE
+                <span className="block text-[10px] font-bold text-[#b5382a] mt-2">
+                  {isAr ? "يُفعّل QR عند البوابة بعد تأكيد الحجز" : "QR ACTIVATES AFTER CONFIRMATION"}
                 </span>
               </div>
 

@@ -115,6 +115,7 @@ export default function EventRegistrationView({
       preferredAt: formattedDate,
       rawDate: issuedReg.eventDate,
       notes: issuedReg.notes,
+      status: issuedReg.status,
     };
   }, [issuedReg, eventTitle, formattedDate]);
 
@@ -308,13 +309,17 @@ export default function EventRegistrationView({
                           <Star size={13} className="fill-current" />
                         </div>
                         <div className="text-center">
-                          <span className="block text-[10px] font-bold tracking-[0.25em] uppercase text-[#5C4A36]">
-                            {issuedReg.mode === "individual"
-                              ? L("تذكرة فردية • INDIVIDUAL PASS", "INDIVIDUAL EVENT PASS")
-                              : L("تذكرة جماعية • GROUP PASS", "GROUP EVENT PASS")}
+                          <span className={`block text-[10px] font-bold tracking-[0.2em] uppercase ${issuedReg.status === "confirmed" ? "text-[#5C4A36]" : "text-[#B5382A]"}`}>
+                            {issuedReg.status === "confirmed"
+                              ? (issuedReg.mode === "individual"
+                                  ? L("تذكرة فردية مؤكدة • INDIVIDUAL PASS", "CONFIRMED INDIVIDUAL PASS")
+                                  : L("تذكرة جماعية مؤكدة • GROUP PASS", "CONFIRMED GROUP PASS"))
+                              : L("PENDING CONFIRMATION • تذكرة مبدئية بانتظار التأكيد", "PENDING CONFIRMATION • NOT YET ACTIVE")}
                           </span>
                           <h2 className="text-xl sm:text-2xl font-black text-[#1F1812] mt-0.5">
-                            {L("تم إصدار تذكرتك بنجاح", "Your Pass Is Issued")}
+                            {issuedReg.status === "confirmed"
+                              ? L("تم إصدار تذكرتك بنجاح", "Your Pass Is Issued")
+                              : L("تم إصدار تذكرتك المبدئية", "Provisional Pass Issued")}
                           </h2>
                         </div>
                         <span
@@ -327,35 +332,47 @@ export default function EventRegistrationView({
 
                       {/* Confirmation / Review Status Banner */}
                       <div
-                        className={`mb-4 flex flex-wrap items-center justify-between gap-2 border p-3 text-xs ${
+                        className={`mb-4 flex flex-wrap items-center justify-between gap-2 border-2 p-3 text-xs ${
                           issuedReg.status === "confirmed"
-                            ? "border-emerald-700/30 bg-emerald-700/10 text-[#1F1812]"
-                            : "border-[#8C6A1C]/35 bg-[#CBA135]/15 text-[#1F1812]"
+                            ? "border-emerald-700/35 bg-emerald-700/10 text-[#1F1812]"
+                            : "border-[#B5382A]/45 bg-[#B5382A]/10 text-[#1F1812]"
                         }`}
                       >
-                        <div className="flex items-center gap-2 font-bold">
+                        <div className="flex items-start gap-2 font-bold">
                           <CheckCircle2
                             size={17}
                             className={
                               issuedReg.status === "confirmed"
-                                ? "text-emerald-700 shrink-0"
-                                : "text-[#8C6A1C] shrink-0"
+                                ? "text-emerald-700 shrink-0 mt-0.5"
+                                : "text-[#B5382A] shrink-0 mt-0.5"
                             }
                           />
-                          <span>
-                            {issuedReg.status === "confirmed"
-                              ? L(
-                                  "تذكرتك مؤكدة ورمز QR مفعّل مباشرة عند البوابة.",
-                                  "Your pass is confirmed and QR is active at the gate."
-                                )
-                              : L(
-                                  "تم تسجيل بياناتك بنجاح — سيتم تفعيل رمز QR فور تأكيد الإدارة.",
-                                  "Registration received — QR activates upon host confirmation."
+                          <div>
+                            <p className={issuedReg.status === "confirmed" ? "text-emerald-800 font-black" : "text-[#B5382A] font-black"}>
+                              {issuedReg.status === "confirmed"
+                                ? L(
+                                    "تذكرتك مؤكدة ورمز QR مفعّل مباشرة عند البوابة.",
+                                    "Your pass is confirmed and QR is active at the gate."
+                                  )
+                                : L(
+                                    "تنويه هام: هذه التذكرة لا تزال بحاجة لتأكيد إدارة المخيم.",
+                                    "Important: This ticket still requires confirmation."
+                                  )}
+                            </p>
+                            {issuedReg.status !== "confirmed" ? (
+                              <p className="mt-0.5 font-semibold text-[#1F1812]/80">
+                                {L(
+                                  "تم حفظ تسجيلك بنجاح، ولن يُفعّل رمز QR للدخول إلا بعد مراجعة وتأكيد الإدارة.",
+                                  "Your registration is saved; QR entry activates only after management confirmation."
                                 )}
-                          </span>
+                              </p>
+                            ) : null}
+                          </div>
                         </div>
-                        <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase bg-[#B5382A] text-[#F4EAD2]">
-                          {issuedReg.status === "confirmed" ? "CONFIRMED" : "REGISTERED"}
+                        <span className="px-2.5 py-1 text-[10px] font-mono font-bold uppercase bg-[#B5382A] text-[#F4EAD2]">
+                          {issuedReg.status === "confirmed"
+                            ? L("مؤكد • CONFIRMED", "CONFIRMED")
+                            : L("بانتظار التأكيد • PENDING", "PENDING CONFIRMATION")}
                         </span>
                       </div>
 
@@ -454,6 +471,11 @@ export default function EventRegistrationView({
                         <p className="font-mono text-xs font-black text-amber-200">
                           № {issuedReg.id}
                         </p>
+                        {issuedReg.status !== "confirmed" ? (
+                          <span className="mt-1.5 inline-block rounded bg-black/30 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+                            {L("⏳ بانتظار تأكيد الإدارة", "⏳ Needs Confirmation")}
+                          </span>
+                        ) : null}
                       </div>
 
                       {qrDataUrl ? (
@@ -691,26 +713,37 @@ export default function EventRegistrationView({
                       </div>
 
                       {/* Submit CTA */}
-                      <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4">
-                        <p className="v2-small">
-                          {L(
-                            "بياناتك محفوظة بسرية تامة وتُستخدم لتنظيم دخولك وإصدار التذكرة فقط.",
-                            "Your details are kept private and used solely for event entry and pass issuance."
-                          )}
-                        </p>
+                      <div className="pt-2 space-y-3">
+                        {!event.autoConfirm ? (
+                          <div className="rounded-2xl border border-[#B5382A]/30 bg-[#B5382A]/[0.07] px-4 py-2.5 text-xs font-bold text-[#B5382A]">
+                            {L(
+                              "تنويه: التذكرة التي تصدر بعد التسجيل تكون مبدئية وتحتاج لتأكيد إدارة المخيم قبل تفعيل رمز QR والدخول.",
+                              "Note: The ticket issued after registration is provisional and requires management confirmation before QR entry is activated."
+                            )}
+                          </div>
+                        ) : null}
 
-                        <button
-                          type="submit"
-                          disabled={submitting}
-                          className="v2-btn v2-btn-ember h-13 w-full sm:w-auto px-9 py-3.5 text-base shrink-0 cursor-pointer disabled:opacity-60"
-                        >
-                          <Ticket size={18} />
-                          <span>
-                            {submitting
-                              ? L("جاري إصدار التذكرة...", "Issuing your pass...")
-                              : L("تأكيد التسجيل وإصدار التذكرة", "Register & Issue Ticket")}
-                          </span>
-                        </button>
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                          <p className="v2-small">
+                            {L(
+                              "بياناتك محفوظة بسرية تامة وتُستخدم لتنظيم دخولك وإصدار التذكرة فقط.",
+                              "Your details are kept private and used solely for event entry and pass issuance."
+                            )}
+                          </p>
+
+                          <button
+                            type="submit"
+                            disabled={submitting}
+                            className="v2-btn v2-btn-ember h-13 w-full sm:w-auto px-9 py-3.5 text-base shrink-0 cursor-pointer disabled:opacity-60"
+                          >
+                            <Ticket size={18} />
+                            <span>
+                              {submitting
+                                ? L("جاري إصدار التذكرة...", "Issuing your pass...")
+                                : L("تأكيد التسجيل وإصدار التذكرة", "Register & Issue Ticket")}
+                            </span>
+                          </button>
+                        </div>
                       </div>
                     </form>
                   )}
@@ -770,6 +803,11 @@ export default function EventRegistrationView({
                 <p dir="ltr" className="font-mono text-sm font-black text-[#CBA135] mt-2">
                   № {issuedReg.id}
                 </p>
+                {issuedReg.status !== "confirmed" ? (
+                  <p className="mt-2 rounded-lg bg-[#B5382A]/25 border border-[#B5382A]/50 px-3 py-1.5 text-[11px] font-bold text-amber-200">
+                    {L("⏳ هذه التذكرة بانتظار تأكيد الإدارة لتفعيل الدخول", "⏳ Pending management confirmation before entry")}
+                  </p>
+                ) : null}
               </div>
             </div>
           </div>

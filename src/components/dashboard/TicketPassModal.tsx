@@ -34,6 +34,7 @@ function toTicketDetails(booking: BookingRecord): TicketDetails {
     preferredAt: formatWhen(booking.preferredAt),
     rawDate: booking.preferredAt,
     notes: booking.notes,
+    status: booking.status,
   };
 }
 

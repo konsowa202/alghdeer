@@ -11,11 +11,13 @@ export interface TicketDetails {
   id: string;
   name: string;
   phone?: string;
+  email?: string;
   company?: string;
   groupSize: number;
   preferredAt: string;
   rawDate?: string;
   notes?: string;
+  status?: "pending" | "confirmed" | "deposit" | "completed" | "cancelled";
 }
 
 function pad(n: number): string {

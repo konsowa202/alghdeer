@@ -27,15 +27,15 @@ export function Booking() {
         <div className="mx-auto mb-10 max-w-3xl text-center sm:mb-14">
           <Heading
             tone="paper"
-            kicker={L("احجز مناسبتك", "BOOK YOUR EVENT")}
-            a={L("ليلتكم القادمة", "Your next night")}
-            b={L("تبدأ من هنا", "starts here")}
+            kicker={L("حجوزات الشركات والمجموعات", "CORPORATE & GROUP BOOKINGS")}
+            a={L("احجز المخيم لفعاليتك", "Reserve the camp")}
+            b={L("ابتداءً من ٢٠ فرد", "from 20 guests up")}
           />
           <Reveal>
-            <p className="v2-body v2-body-paper mx-auto mt-5 max-w-xl">
+            <p className="v2-body v2-body-paper mx-auto mt-5 max-w-2xl">
               {L(
-                "عبّوا التذكرة ويتواصل معكم فريق الغدير لتأكيد التفاصيل، أو كلمونا مباشرة على واتساب.",
-                "Fill in the ticket and the ALGHDEER team will reach out to confirm the details, or message us directly on WhatsApp.",
+                "هذا النموذج مخصّص لحجوزات الشركات والمجموعات (الحد الأدنى ٢٠ فردًا)، وتكون التذكرة الصادرة مبدئية بانتظار تأكيد الإدارة. أما الأفراد فيمكنهم التسجيل في الفعاليات المنشورة.",
+                "Dedicated to corporate and group bookings (minimum 20 guests). Every issued ticket requires management confirmation before entry. Individuals can register in our published events.",
               )}
             </p>
           </Reveal>

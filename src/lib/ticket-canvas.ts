@@ -97,15 +97,23 @@ export async function generateTicketCanvas(ticket: TicketDetails): Promise<HTMLC
   ctx.lineWidth = 1;
   ctx.strokeRect(42, 42, splitX - 84, height - 84);
 
+  const isConfirmed = ticket.status === "confirmed" || ticket.status === "deposit";
+
   // Header Stars & Title
   ctx.fillStyle = red;
   ctx.font = "bold 18px 'Segoe UI', Tahoma, sans-serif";
   ctx.textAlign = "center";
   ctx.fillText("★  ★  ★", splitX / 2, 78);
 
-  ctx.fillStyle = "rgba(26, 22, 16, 0.7)";
+  ctx.fillStyle = isConfirmed ? "rgba(26, 22, 16, 0.72)" : red;
   ctx.font = "bold 13px 'Segoe UI', Tahoma, sans-serif";
-  ctx.fillText("ADMIT VIP PASS • تذكرة حجز رسمية معتمدة", splitX / 2, 104);
+  ctx.fillText(
+    isConfirmed
+      ? "ADMIT VIP PASS • تذكرة حجز مؤكدة ومفعّلة"
+      : "PENDING CONFIRMATION • تذكرة مبدئية — بانتظار تأكيد الإدارة قبل الدخول",
+    splitX / 2,
+    104
+  );
 
   ctx.fillStyle = ink;
   ctx.font = "900 32px 'Segoe UI', Tahoma, sans-serif";
@@ -161,18 +169,31 @@ export async function generateTicketCanvas(ticket: TicketDetails): Promise<HTMLC
 
   // Stamp Seal in bottom-left
   ctx.save();
-  ctx.translate(140, 470);
-  ctx.rotate(-0.1);
-  ctx.strokeStyle = red;
+  ctx.translate(150, 480);
+  ctx.rotate(-0.08);
+  ctx.strokeStyle = isConfirmed ? "#1f6f4a" : red;
   ctx.lineWidth = 3;
-  ctx.strokeRect(-80, -26, 160, 52);
-  ctx.fillStyle = red;
+  ctx.strokeRect(-96, -28, 192, 56);
+  ctx.fillStyle = isConfirmed ? "#1f6f4a" : red;
   ctx.font = "900 13px 'Segoe UI', Tahoma, sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("VERIFIED • معتمد", 0, -4);
-  ctx.font = "bold 10px monospace";
-  ctx.fillText("ALGHDEER OFFICIAL", 0, 14);
+  ctx.fillText(isConfirmed ? "CONFIRMED • مؤكد" : "PENDING • بانتظار التأكيد", 0, -5);
+  ctx.font = "bold 10px 'Segoe UI', Tahoma, sans-serif";
+  ctx.fillText(isConfirmed ? "QR ACTIVE AT GATE" : "تحتاج تأكيد الإدارة للتفعيل", 0, 14);
   ctx.restore();
+
+  // Confirmation Notice Footer inside body when pending
+  if (!isConfirmed) {
+    ctx.fillStyle = "rgba(181, 56, 42, 0.12)";
+    ctx.fillRect(275, 456, splitX - 335, 48);
+    ctx.strokeStyle = "rgba(181, 56, 42, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(275, 456, splitX - 335, 48);
+    ctx.fillStyle = red;
+    ctx.textAlign = "center";
+    ctx.font = "bold 13px 'Segoe UI', Tahoma, sans-serif";
+    ctx.fillText("تنويه: هذه التذكرة بانتظار تأكيد الإدارة ولا يُفعّل QR إلا بعد التأكيد", 275 + (splitX - 335) / 2, 485);
+  }
 
   // ============================================================
   // RIGHT STUB: BARCODE & VIP BADGE
@@ -235,11 +256,11 @@ export async function generateTicketCanvas(ticket: TicketDetails): Promise<HTMLC
   ctx.fillText(`* ${ticket.id} *`, stubCenterX, barcodeY + barcodeHeight + 20);
 
   // Gate & Season Notice
-  ctx.fillStyle = "rgba(244, 234, 210, 0.85)";
-  ctx.font = "bold 11px 'Segoe UI', Tahoma, sans-serif";
-  ctx.fillText("بوابة كبار الشخصيات VIP", stubCenterX, 440);
+  ctx.fillStyle = isConfirmed ? "rgba(244, 234, 210, 0.9)" : "#fae5a5";
+  ctx.font = "bold 12px 'Segoe UI', Tahoma, sans-serif";
+  ctx.fillText(isConfirmed ? "بوابة كبار الشخصيات VIP" : "بانتظار تأكيد الإدارة", stubCenterX, 440);
   ctx.font = "10px monospace";
-  ctx.fillText("SEASON WINTER 2026", stubCenterX, 460);
+  ctx.fillText(isConfirmed ? "CONFIRMED • SEASON 2026" : "NEEDS CONFIRMATION", stubCenterX, 460);
 
   // Generate high-contrast QR Code locally (works offline & never fails CORS)
   try {
@@ -258,10 +279,10 @@ export async function generateTicketCanvas(ticket: TicketDetails): Promise<HTMLC
     await new Promise<void>((resolve) => {
       img.onload = () => {
         ctx.drawImage(img, 68, 302, 104, 104);
-        ctx.fillStyle = "rgba(26, 22, 16, 0.7)";
+        ctx.fillStyle = isConfirmed ? "rgba(26, 22, 16, 0.7)" : red;
         ctx.font = "bold 9px monospace";
         ctx.textAlign = "center";
-        ctx.fillText("SCAN AT GATE", 120, 420);
+        ctx.fillText(isConfirmed ? "SCAN AT GATE" : "PENDING APPROVAL", 120, 420);
         resolve();
       };
       img.onerror = () => resolve();

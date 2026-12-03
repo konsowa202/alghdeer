@@ -117,6 +117,13 @@ export async function POST(req: Request) {
       );
     }
 
+    if (!staff && groupSizeClean < 20) {
+      return NextResponse.json(
+        { error: "الحد الأدنى لحجز الشركات والمجموعات هو 20 فردًا. للأفراد يرجى التسجيل في الفعاليات المنشورة." },
+        { status: 400 }
+      );
+    }
+
     let status: BookingStatus = "pending";
     if (staff) {
       const st = normalizeStaffStatus(body.status);
