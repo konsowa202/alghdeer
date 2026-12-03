@@ -2,6 +2,8 @@
 
 import React, { useState, type ComponentType } from "react";
 import {
+  Archive,
+  CalendarHeart,
   CheckCircle,
   Clock,
   Banknote,
@@ -30,6 +32,7 @@ import {
 import BookingDetailSheet from "./BookingDetailSheet";
 import AddBookingForm from "./AddBookingForm";
 import TicketPassModal from "./TicketPassModal";
+import DraftsModal from "./DraftsModal";
 
 const FILTER_TABS: { key: StatusFilter; label: string }[] = [
   { key: "all", label: "الكل" },
@@ -42,14 +45,24 @@ const FILTER_TABS: { key: StatusFilter; label: string }[] = [
 
 export default function StaffBookingsPanel() {
   const controller = useBookingsController();
-  const { query, setQuery, statusFilter, setStatusFilter, filtered } =
-    useBookingsFilter(controller.rows);
+  const {
+    query,
+    setQuery,
+    statusFilter,
+    setStatusFilter,
+    eventFilter,
+    setEventFilter,
+    filtered,
+  } = useBookingsFilter(controller.rows);
   const [selected, setSelected] = useState<BookingRecord | null>(null);
   const [ticketBooking, setTicketBooking] = useState<BookingRecord | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showDrafts, setShowDrafts] = useState(false);
 
   const {
     rows,
+    drafts,
+    activeEvents,
     loading,
     loadError,
     busyId,
@@ -62,6 +75,12 @@ export default function StaffBookingsPanel() {
     refresh,
     setStatus,
   } = controller;
+
+  const runningEvents = activeEvents.filter(
+    (ev) => ev.isOpen || rows.some((r) => r.eventSlug === ev.slug)
+  );
+  const eventsTotalCount = rows.filter((r) => Boolean(r.eventSlug)).length;
+  const campOnlyCount = rows.length - eventsTotalCount;
 
   // Keep the open detail sheet in sync with live data
   const selectedLive = selected
@@ -155,6 +174,17 @@ export default function StaffBookingsPanel() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                onClick={() => setShowDrafts(true)}
+                className="h-9 px-3.5 text-xs font-bold bg-amber-500/15 border border-amber-500/30 hover:bg-amber-500/25 text-amber-200 rounded-lg transition-colors inline-flex items-center gap-1.5"
+              >
+                <Archive size={14} />
+                <span>المسودات</span>
+                <span className="rounded-full bg-amber-500/25 px-1.5 py-0.5 text-[10px] tabular-nums">
+                  {drafts.length}
+                </span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setSoundOn(!soundOn)}
                 title={soundOn ? "كتم صوت التنبيه" : "تفعيل صوت التنبيه"}
                 className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/15 text-white/70 flex items-center justify-center transition-colors"
@@ -201,6 +231,69 @@ export default function StaffBookingsPanel() {
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Active Events Filter Bar */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-white/[0.07]">
+            <span className="text-[11px] font-bold text-white/45 inline-flex items-center gap-1 ml-1">
+              <CalendarHeart size={13} className="text-[#cba135]" />
+              تصفية بالفعاليات:
+            </span>
+            <button
+              type="button"
+              onClick={() => setEventFilter("all")}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                eventFilter === "all"
+                  ? "bg-white/15 text-white border border-white/25"
+                  : "bg-white/[0.04] text-white/55 hover:text-white"
+              }`}
+            >
+              الكل ({rows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setEventFilter("camp")}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                eventFilter === "camp"
+                  ? "bg-white/15 text-white border border-white/25"
+                  : "bg-white/[0.04] text-white/55 hover:text-white"
+              }`}
+            >
+              حجوزات المخيم ({campOnlyCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setEventFilter("events_all")}
+              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                eventFilter === "events_all"
+                  ? "bg-purple-500/25 text-purple-200 border border-purple-400/40"
+                  : "bg-white/[0.04] text-white/55 hover:text-white"
+              }`}
+            >
+              كل الفعاليات ({eventsTotalCount})
+            </button>
+            {runningEvents.map((ev) => {
+              const count = rows.filter((r) => r.eventSlug === ev.slug).length;
+              const key = `event:${ev.slug}` as const;
+              const active = eventFilter === key;
+              return (
+                <button
+                  key={ev.slug}
+                  type="button"
+                  onClick={() => setEventFilter(key)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                    active
+                      ? "bg-[#cba135] text-black"
+                      : "bg-[#cba135]/10 border border-[#cba135]/25 text-[#e5c979] hover:bg-[#cba135]/20"
+                  }`}
+                >
+                  <span>{ev.titleAr}</span>
+                  <span className={`text-[10px] ${active ? "opacity-80" : "opacity-70"}`}>
+                    ({count})
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -262,6 +355,12 @@ export default function StaffBookingsPanel() {
         onClose={() => setTicketBooking(null)}
         onBookingUpdated={() => void refresh()}
       />
+
+      <DraftsModal
+        open={showDrafts}
+        onClose={() => setShowDrafts(false)}
+        controller={controller}
+      />
     </div>
   );
 }
@@ -283,7 +382,16 @@ function DesktopRow({
   return (
     <tr className="hover:bg-white/[0.03] transition-colors align-middle">
       <td className="px-3 py-3 text-white/70 text-xs whitespace-nowrap">
-        {order.source === "website" ? "موقع" : "فريق"}
+        {order.eventSlug ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-purple-400/30 bg-purple-500/15 px-2 py-0.5 text-[10px] font-bold text-purple-200">
+            <CalendarHeart size={10} />
+            فعالية
+          </span>
+        ) : order.source === "website" ? (
+          "موقع"
+        ) : (
+          "فريق"
+        )}
       </td>
       <td className="px-3 py-3">
         <button
@@ -293,6 +401,12 @@ function DesktopRow({
         >
           {order.name}
         </button>
+        {order.eventTitle ? (
+          <span className="mt-1 inline-flex items-center gap-1 rounded-md border border-[#cba135]/30 bg-[#cba135]/10 px-2 py-0.5 text-[10px] font-bold text-[#e5c979] mr-2">
+            <CalendarHeart size={10} />
+            {order.eventTitle}
+          </span>
+        ) : null}
         {order.notes ? (
           <span className="block text-[10px] text-amber-400/70">📝 يوجد ملاحظات</span>
         ) : null}

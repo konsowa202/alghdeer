@@ -2,6 +2,8 @@
 
 import React, { useMemo, useRef, useState } from "react";
 import {
+  Archive,
+  CalendarHeart,
   Search,
   RefreshCw,
   Plus,
@@ -25,6 +27,7 @@ import {
 } from "./booking-shared";
 import BookingDetailSheet from "./BookingDetailSheet";
 import AddBookingForm from "./AddBookingForm";
+import DraftsModal from "./DraftsModal";
 
 const FILTER_TABS: { key: StatusFilter; label: string }[] = [
   { key: "all", label: "الكل" },
@@ -41,16 +44,26 @@ const FILTER_TABS: { key: StatusFilter; label: string }[] = [
  */
 export default function BookingsMobilePanel() {
   const controller = useBookingsController();
-  const { query, setQuery, statusFilter, setStatusFilter, filtered } =
-    useBookingsFilter(controller.rows);
+  const {
+    query,
+    setQuery,
+    statusFilter,
+    setStatusFilter,
+    eventFilter,
+    setEventFilter,
+    filtered,
+  } = useBookingsFilter(controller.rows);
   const [selected, setSelected] = useState<BookingRecord | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  const [showDrafts, setShowDrafts] = useState(false);
   const [pullDistance, setPullDistance] = useState(0);
   const touchStartY = useRef<number | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   const {
     rows,
+    drafts,
+    activeEvents,
     loading,
     loadError,
     unauthorized,
@@ -61,6 +74,10 @@ export default function BookingsMobilePanel() {
     setSoundOn,
     refresh,
   } = controller;
+
+  const runningEvents = activeEvents.filter(
+    (ev) => ev.isOpen || rows.some((r) => r.eventSlug === ev.slug)
+  );
 
   const selectedLive = selected
     ? rows.find((r) => r.id === selected.id) ?? selected
@@ -126,7 +143,15 @@ export default function BookingsMobilePanel() {
               {stats.pending} بانتظار المراجعة
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowDrafts(true)}
+              className="h-9 px-2.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-200 text-[11px] font-bold inline-flex items-center gap-1"
+            >
+              <Archive size={13} />
+              <span>{drafts.length}</span>
+            </button>
             <button
               type="button"
               onClick={() => setSoundOn(!soundOn)}
@@ -170,7 +195,7 @@ export default function BookingsMobilePanel() {
         </div>
 
         {/* Filter chips */}
-        <div className="px-4 pb-3 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="px-4 pb-2 flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {FILTER_TABS.map((t) => (
             <button
               key={t.key}
@@ -186,6 +211,62 @@ export default function BookingsMobilePanel() {
               <span className="opacity-60"> {counts[t.key]}</span>
             </button>
           ))}
+        </div>
+
+        {/* Active events chips */}
+        <div className="px-4 pb-3 flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <button
+            type="button"
+            onClick={() => setEventFilter("all")}
+            className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${
+              eventFilter === "all"
+                ? "bg-white/15 text-white"
+                : "bg-white/[0.04] text-white/50"
+            }`}
+          >
+            الكل
+          </button>
+          <button
+            type="button"
+            onClick={() => setEventFilter("camp")}
+            className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${
+              eventFilter === "camp"
+                ? "bg-white/15 text-white"
+                : "bg-white/[0.04] text-white/50"
+            }`}
+          >
+            حجوزات المخيم
+          </button>
+          <button
+            type="button"
+            onClick={() => setEventFilter("events_all")}
+            className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${
+              eventFilter === "events_all"
+                ? "bg-purple-500/25 text-purple-200 border border-purple-400/35"
+                : "bg-white/[0.04] text-white/50"
+            }`}
+          >
+            كل الفعاليات
+          </button>
+          {runningEvents.map((ev) => {
+            const key = `event:${ev.slug}` as const;
+            const active = eventFilter === key;
+            const count = rows.filter((r) => r.eventSlug === ev.slug).length;
+            return (
+              <button
+                key={ev.slug}
+                type="button"
+                onClick={() => setEventFilter(key)}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${
+                  active
+                    ? "bg-[#cba135] text-black"
+                    : "bg-[#cba135]/10 text-[#e5c979] border border-[#cba135]/25"
+                }`}
+              >
+                {ev.titleAr} ({count})
+              </button>
+            );
+          })}
         </div>
       </header>
 
@@ -306,6 +387,11 @@ export default function BookingsMobilePanel() {
           </div>
         </div>
       ) : null}
+      <DraftsModal
+        open={showDrafts}
+        onClose={() => setShowDrafts(false)}
+        controller={controller}
+      />
     </div>
   );
 }
@@ -343,8 +429,14 @@ function MobileBookingCard({
           {formatWhen(order.preferredAt)} · {order.groupSize} شخص
           {order.source === "website" ? " · موقع" : " · فريق"}
         </span>
-        <span className="block mt-1.5">
+        <span className="flex flex-wrap items-center gap-1.5 mt-1.5">
           <StatusBadge status={order.status} />
+          {order.eventTitle ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#cba135]/30 bg-[#cba135]/10 px-2 py-0.5 text-[10px] font-bold text-[#e5c979] max-w-[180px] truncate">
+              <CalendarHeart size={10} className="shrink-0" />
+              <span className="truncate">{order.eventTitle}</span>
+            </span>
+          ) : null}
         </span>
       </span>
 

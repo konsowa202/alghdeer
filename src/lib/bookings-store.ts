@@ -135,9 +135,40 @@ function mergeHistoryForStorage(
   return [...extras, ...chronological];
 }
 
+function isDraftArchived(history: unknown): boolean {
+  if (!Array.isArray(history)) return false;
+  return history.some(
+    (entry) =>
+      Boolean(entry) &&
+      typeof entry === "object" &&
+      (entry as { type?: unknown }).type === "draft_archive"
+  );
+}
+
+function extractEventMeta(history: unknown): {
+  eventSlug?: string;
+  eventTitle?: string;
+  eventMode?: "individual" | "group";
+} {
+  if (!Array.isArray(history)) return {};
+  const entry = history.find(
+    (e): e is Record<string, unknown> =>
+      Boolean(e) &&
+      typeof e === "object" &&
+      (e as { type?: unknown }).type === "event_reg"
+  );
+  if (!entry) return {};
+  const eventSlug = typeof entry.eventSlug === "string" && entry.eventSlug.trim() ? entry.eventSlug.trim() : undefined;
+  const eventTitle = typeof entry.eventTitle === "string" && entry.eventTitle.trim() ? entry.eventTitle.trim() : undefined;
+  const eventMode = entry.mode === "group" ? "group" : entry.mode === "individual" ? "individual" : undefined;
+  return { eventSlug, eventTitle, eventMode };
+}
+
 function normalizeRecord(row: DatabaseBooking): BookingRecord {
   const checkIns = normalizeCheckIns(row.history);
   const checkedInCount = computeCheckedInCount(checkIns, row.group_size);
+  const eventMeta = extractEventMeta(row.history);
+  const isDraft = isDraftArchived(row.history);
   return {
     id: row.id,
     name: row.name,
@@ -155,19 +186,27 @@ function normalizeRecord(row: DatabaseBooking): BookingRecord {
     history: normalizeHistory(row.history),
     checkedInCount,
     checkIns,
+    ...(eventMeta.eventSlug ? { eventSlug: eventMeta.eventSlug } : {}),
+    ...(eventMeta.eventTitle ? { eventTitle: eventMeta.eventTitle } : {}),
+    ...(eventMeta.eventMode ? { eventMode: eventMeta.eventMode } : {}),
+    ...(isDraft ? { isDraft: true } : {}),
   };
 }
 
 export async function listBookings(
   staffAccessToken: string,
-  options?: { includeEvents?: boolean }
+  options?: { includeEvents?: boolean; draftsOnly?: boolean }
 ): Promise<BookingRecord[]> {
+  const includeEvents = options?.includeEvents !== false;
   const response = await databaseRequest("?select=*&order=created_at.desc", {}, staffAccessToken);
   const rows = (await response.json()) as DatabaseBooking[];
   return rows
     .filter((row) => {
       if (row.id.startsWith("EVTCFG-")) return false;
-      if (!options?.includeEvents && row.id.startsWith("EVT-")) return false;
+      const draft = isDraftArchived(row.history);
+      if (options?.draftsOnly) return draft;
+      if (draft) return false;
+      if (!includeEvents && row.id.startsWith("EVT-")) return false;
       return true;
     })
     .map(normalizeRecord);
@@ -390,6 +429,39 @@ export async function recordBookingCheckIn(
   }
 
   return { ok: true, booking: normalizeRecord(result[0]) };
+}
+
+export async function setBookingDraft(
+  id: string,
+  draft: boolean,
+  staffAccessToken: string
+): Promise<BookingRecord | null> {
+  const safeId = encodeURIComponent(id);
+  const response = await databaseRequest(`?id=eq.${safeId}&select=*`, {}, staffAccessToken);
+  const rows = (await response.json()) as DatabaseBooking[];
+  const current = rows[0];
+  if (!current) return null;
+  const at = new Date().toISOString();
+  const statuses = normalizeHistory(current.history);
+  const checkIns = normalizeCheckIns(current.history);
+  const extras = normalizeExtraHistory(current.history).filter(
+    (e) => e.type !== "draft_archive"
+  );
+  if (draft) {
+    extras.unshift({ type: "draft_archive", archivedAt: at });
+  }
+  const history = mergeHistoryForStorage(statuses, checkIns, extras);
+  const updated = await databaseRequest(
+    `?id=eq.${safeId}&select=*`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ updated_at: at, history }),
+    },
+    staffAccessToken
+  );
+  const result = (await updated.json()) as DatabaseBooking[];
+  return result[0] ? normalizeRecord(result[0]) : null;
 }
 
 export async function deleteBooking(id: string, staffAccessToken: string): Promise<boolean> {

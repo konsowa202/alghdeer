@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getStaffContext, type StaffContext } from "@/lib/staff-session";
-import { deleteBooking, updateBookingStatus } from "@/lib/bookings-store";
+import { deleteBooking, setBookingDraft, updateBookingStatus } from "@/lib/bookings-store";
 import type { BookingStatus } from "@/lib/bookings-types";
 import { isSameOriginRequest } from "@/lib/request-guard";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
@@ -43,11 +43,19 @@ export async function PATCH(
   if ("response" in guard) return guard.response;
   const { id } = await Promise.resolve(context.params);
 
-  let body: { status?: string };
+  let body: { status?: string; draft?: boolean };
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  if (typeof body.draft === "boolean") {
+    const updated = await setBookingDraft(id, body.draft, guard.staff.accessToken);
+    if (!updated) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, booking: updated });
   }
 
   const status = body.status as BookingStatus | undefined;

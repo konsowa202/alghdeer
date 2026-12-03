@@ -40,6 +40,7 @@ next-env.d.ts
 
 # Local customer data and private backups
 /backups/
+/drafts/
 /data/bookings.json
 *.csv
 

@@ -415,7 +415,14 @@ async function fetchRegistrationRows(staffAccessToken?: string): Promise<Databas
     {},
     staffAccessToken
   );
-  return (await res.json()) as DatabaseRow[];
+  const rows = (await res.json()) as DatabaseRow[];
+  return rows.filter(
+    (row) =>
+      !Array.isArray(row.history) ||
+      !row.history.some(
+        (e) => Boolean(e) && typeof e === "object" && (e as { type?: unknown }).type === "draft_archive"
+      )
+  );
 }
 
 export async function listEventCampaigns(staffAccessToken?: string): Promise<EventCampaign[]> {

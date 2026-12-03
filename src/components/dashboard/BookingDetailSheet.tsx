@@ -4,6 +4,8 @@ import { breakdownLabel } from "@/lib/guests";
 import React, { useState } from "react";
 import Link from "next/link";
 import {
+  Archive,
+  CalendarHeart,
   X,
   MessageCircle,
   Phone,
@@ -212,6 +214,15 @@ export default function BookingDetailSheet({
                 <span className="text-white/30">—</span>
               )
             )}
+            {booking.eventTitle
+              ? detailRow(
+                  "الفعالية المسجّل بها",
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#cba135]/35 bg-[#cba135]/15 px-2.5 py-0.5 text-xs font-bold text-[#e5c979]">
+                    <CalendarHeart size={12} />
+                    {booking.eventTitle}
+                  </span>
+                )
+              : null}
             {detailRow("الجهة / المناسبة", booking.company)}
             {detailRow("عدد الضيوف", `${booking.groupSize} شخص${booking.guestBreakdown ? ` (${breakdownLabel(booking.guestBreakdown)})` : ""}`)}
             {detailRow(
@@ -309,16 +320,30 @@ export default function BookingDetailSheet({
             </div>
           </div>
 
-          {/* Delete */}
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={handleDelete}
-            className="w-full py-3 rounded-xl border border-red-500/25 text-red-400 hover:bg-red-500/10 text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-40"
-          >
-            <Trash2 size={16} />
-            حذف السجل نهائياً
-          </button>
+          {/* Move to Draft / Delete */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={async () => {
+                const ok = await controller.setDraft(booking.id, !booking.isDraft);
+                if (ok) onClose();
+              }}
+              className="w-full py-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-40"
+            >
+              <Archive size={16} />
+              {booking.isDraft ? "استرجاع من المسودة" : "نقل للمسودة (Draft)"}
+            </button>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={handleDelete}
+              className="w-full py-3 rounded-xl border border-red-500/25 text-red-400 hover:bg-red-500/10 text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-40"
+            >
+              <Trash2 size={16} />
+              حذف السجل نهائياً
+            </button>
+          </div>
         </div>
       </div>
     </div>

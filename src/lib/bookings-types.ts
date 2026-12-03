@@ -78,6 +78,12 @@ export type BookingRecord = {
   checkedInCount: number;
   /** Chronological wristband check-in events recorded at the gate. */
   checkIns: BookingCheckInEntry[];
+  /** Present when this record came from an event registration campaign. */
+  eventSlug?: string;
+  eventTitle?: string;
+  eventMode?: "individual" | "group";
+  /** True when archived into Drafts (hidden from active lists until restored). */
+  isDraft?: boolean;
 };
 
 export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {

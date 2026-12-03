@@ -34,8 +34,10 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    const includeEvents = new URL(req.url).searchParams.get("includeEvents") === "1";
-    const rows = await listBookings(staff.accessToken, { includeEvents });
+    const params = new URL(req.url).searchParams;
+    const draftsOnly = params.get("drafts") === "1";
+    const includeEvents = params.get("includeEvents") !== "0";
+    const rows = await listBookings(staff.accessToken, { includeEvents, draftsOnly });
     return NextResponse.json({ bookings: rows });
   } catch (err) {
     console.error("[bookings] list error:", err);

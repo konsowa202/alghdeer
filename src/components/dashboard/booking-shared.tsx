@@ -84,8 +84,17 @@ export type BookingStats = {
   today: number;
 };
 
+export type ActiveEventOption = {
+  slug: string;
+  titleAr: string;
+  isOpen: boolean;
+  showOnLanding: boolean;
+};
+
 export function useBookingsController() {
   const [rows, setRows] = useState<BookingRecord[]>([]);
+  const [drafts, setDrafts] = useState<BookingRecord[]>([]);
+  const [activeEvents, setActiveEvents] = useState<ActiveEventOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [mutationError, setMutationError] = useState("");
@@ -124,10 +133,20 @@ export function useBookingsController() {
     inFlightRef.current = true;
     setLoadError("");
     try {
-      const res = await fetch("/api/bookings", {
-        credentials: "include",
-        cache: "no-store",
-      });
+      const [res, draftsRes, eventsRes] = await Promise.all([
+        fetch("/api/bookings", {
+          credentials: "include",
+          cache: "no-store",
+        }),
+        fetch("/api/bookings?drafts=1", {
+          credentials: "include",
+          cache: "no-store",
+        }),
+        fetch("/api/events?scope=staff", {
+          credentials: "include",
+          cache: "no-store",
+        }),
+      ]);
       if (res.status === 401) {
         setUnauthorized(true);
         return;
@@ -135,6 +154,36 @@ export function useBookingsController() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { bookings?: BookingRecord[] };
       const serverRows = Array.isArray(data.bookings) ? data.bookings : [];
+
+      if (draftsRes.ok) {
+        const draftsData = (await draftsRes.json().catch(() => ({}))) as {
+          bookings?: BookingRecord[];
+        };
+        if (Array.isArray(draftsData.bookings)) {
+          setDrafts(draftsData.bookings);
+        }
+      }
+
+      if (eventsRes.ok) {
+        const eventsData = (await eventsRes.json().catch(() => ({}))) as {
+          campaigns?: Array<{
+            slug: string;
+            titleAr: string;
+            isOpen: boolean;
+            showOnLanding: boolean;
+          }>;
+        };
+        if (Array.isArray(eventsData.campaigns)) {
+          setActiveEvents(
+            eventsData.campaigns.map((c) => ({
+              slug: c.slug,
+              titleAr: c.titleAr,
+              isOpen: c.isOpen,
+              showOnLanding: c.showOnLanding,
+            }))
+          );
+        }
+      }
 
       // Detect brand-new records to notify the staff member on duty
       if (knownIdsRef.current) {
@@ -241,6 +290,7 @@ export function useBookingsController() {
         return false;
       }
       setRows((prev) => prev.filter((row) => row.id !== id));
+      setDrafts((prev) => prev.filter((row) => row.id !== id));
       return true;
     } catch {
       setMutationError("انقطع الاتصال أثناء الحذف. حاول مرة أخرى.");
@@ -249,6 +299,45 @@ export function useBookingsController() {
       setBusyId(null);
     }
   }, []);
+
+  const setDraft = useCallback(
+    async (id: string, draft: boolean): Promise<boolean> => {
+      setBusyId(id);
+      setMutationError("");
+      try {
+        const res = await fetch(`/api/bookings/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ draft }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          booking?: BookingRecord;
+          error?: string;
+        };
+        if (res.status === 401) setUnauthorized(true);
+        if (!res.ok || !data.booking) {
+          setMutationError(data.error || "تعذر نقل السجل. حاول مرة أخرى.");
+          return false;
+        }
+        if (draft) {
+          setRows((prev) => prev.filter((row) => row.id !== id));
+          setDrafts((prev) => [data.booking!, ...prev.filter((row) => row.id !== id)]);
+        } else {
+          setDrafts((prev) => prev.filter((row) => row.id !== id));
+          setRows((prev) => [data.booking!, ...prev.filter((row) => row.id !== id)]);
+        }
+        setLastSyncAt(new Date().toISOString());
+        return true;
+      } catch {
+        setMutationError("انقطع الاتصال أثناء تحديث المسودة.");
+        return false;
+      } finally {
+        setBusyId(null);
+      }
+    },
+    []
+  );
 
   const addBooking = useCallback(
     async (input: {
@@ -302,6 +391,8 @@ export function useBookingsController() {
 
   return {
     rows,
+    drafts,
+    activeEvents,
     loading,
     loadError,
     mutationError,
@@ -316,6 +407,7 @@ export function useBookingsController() {
     setSoundOn,
     refresh,
     setStatus,
+    setDraft,
     remove,
     addBooking,
   };
@@ -328,23 +420,39 @@ export type BookingsController = ReturnType<typeof useBookingsController>;
 /* ------------------------------------------------------------------ */
 
 export type StatusFilter = BookingStatus | "all";
+export type EventFilter = "all" | "camp" | "events_all" | `event:${string}`;
 
 export function useBookingsFilter(rows: BookingRecord[]) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [eventFilter, setEventFilter] = useState<EventFilter>("all");
 
   const filtered = useMemo(() => {
     const q = query.trim();
     return rows.filter((r) => {
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
+      if (eventFilter === "camp" && r.eventSlug) return false;
+      if (eventFilter === "events_all" && !r.eventSlug) return false;
+      if (eventFilter.startsWith("event:")) {
+        const slug = eventFilter.slice("event:".length);
+        if (r.eventSlug !== slug) return false;
+      }
       if (!q) return true;
       return matchesNormalizedQuery(
         q,
-        [r.name, r.phone, r.email ?? "", r.company, r.notes, r.id],
+        [r.name, r.phone, r.email ?? "", r.company, r.notes, r.id, r.eventTitle ?? ""],
         [r.phone]
       );
     });
-  }, [rows, query, statusFilter]);
+  }, [rows, query, statusFilter, eventFilter]);
 
-  return { query, setQuery, statusFilter, setStatusFilter, filtered };
+  return {
+    query,
+    setQuery,
+    statusFilter,
+    setStatusFilter,
+    eventFilter,
+    setEventFilter,
+    filtered,
+  };
 }
