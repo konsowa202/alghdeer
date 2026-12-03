@@ -33,7 +33,7 @@ export function parseTicketBookingId(rawInput: string): string | null {
     }
   }
 
-  const algMatch = cleaned.match(/\b(ALG-[A-Z0-9-]{2,40})\b/i);
+  const algMatch = cleaned.match(/\b((?:ALG|EVT)-[A-Z0-9-]{2,40})\b/i);
   if (algMatch?.[1]) return algMatch[1].trim().toUpperCase();
 
   const stripped = cleaned.replace(/^[*#\s]+|[*#\s]+$/g, "");

@@ -28,13 +28,14 @@ function normalizeStaffStatus(raw: unknown): BookingStatus | null {
     : null;
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const staff = await getStaffContext();
   if (!staff) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    const rows = await listBookings(staff.accessToken);
+    const includeEvents = new URL(req.url).searchParams.get("includeEvents") === "1";
+    const rows = await listBookings(staff.accessToken, { includeEvents });
     return NextResponse.json({ bookings: rows });
   } catch (err) {
     console.error("[bookings] list error:", err);

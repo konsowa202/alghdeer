@@ -6,6 +6,7 @@ import { useLanguage } from "@/context/LanguageContext";
 import { Hero, Manifesto, Nav, Ticker } from "./Top";
 import Cinema from "./Cinema";
 import Finale from "./Finale";
+import UpcomingEvents from "./UpcomingEvents";
 import Evening from "./Evening";
 import { MapExplorer, NumbersBand } from "./Camp";
 import { Occasions } from "./Life";
@@ -23,6 +24,7 @@ export default function V2Landing() {
           <Hero />
           <Clients />
           <Finale />
+          <UpcomingEvents />
           <Manifesto />
           <Ticker />
           <Evening />

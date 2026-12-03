@@ -1,0 +1,681 @@
+import { randomUUID } from "crypto";
+import type { BookingCheckInEntry, BookingStatus } from "./bookings-types";
+import { isBookingStatus } from "./bookings-types";
+import {
+  cloneDefaultFields,
+  slugifyEvent,
+  type EventAttendanceMode,
+  type EventCampaign,
+  type EventCampaignSummary,
+  type EventFieldConfig,
+  type EventFieldType,
+  type EventRegistrationRecord,
+  type PublicEventCampaign,
+} from "./events-types";
+
+const CONFIG_PREFIX = "EVTCFG-";
+const SEED_SENTINEL_ID = "EVTCFG-__SEEDED__";
+const REG_PREFIX = "EVT-";
+
+type DatabaseRow = {
+  id: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  company: string;
+  group_size: number;
+  notes: string;
+  preferred_at: string;
+  status: BookingStatus;
+  source: "website" | "staff";
+  created_at: string;
+  updated_at: string | null;
+  history: unknown;
+};
+
+type StoredConfigEntry = {
+  type: "event_config";
+  config: Partial<EventCampaign>;
+};
+
+type StoredRegEntry = {
+  type: "event_reg";
+  eventSlug: string;
+  eventTitle?: string;
+  mode?: EventAttendanceMode;
+  answers?: Record<string, string>;
+};
+
+function dbConfig(staffAccessToken?: string) {
+  const url = process.env.SUPABASE_URL?.trim().replace(/\/$/, "");
+  const apiKey = process.env.SUPABASE_PUBLISHABLE_KEY?.trim();
+  const serverKey = process.env.SUPABASE_SERVER_KEY?.trim();
+  if (!url || !apiKey || (!staffAccessToken && !serverKey)) {
+    throw new Error("Supabase server environment is not configured.");
+  }
+  return {
+    endpoint: `${url}/rest/v1/bookings`,
+    headers: {
+      apikey: apiKey,
+      Authorization: `Bearer ${staffAccessToken || apiKey}`,
+      ...(staffAccessToken ? {} : { "x-alghdeer-key": serverKey as string }),
+      "Content-Type": "application/json",
+    },
+  };
+}
+
+async function dbRequest(
+  path: string,
+  init: RequestInit = {},
+  staffAccessToken?: string
+): Promise<Response> {
+  const { endpoint, headers } = dbConfig(staffAccessToken);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+  try {
+    const response = await fetch(`${endpoint}${path}`, {
+      ...init,
+      headers: { ...headers, ...init.headers },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      const details = await response.text();
+      throw new Error(`Events DB request failed (${response.status}): ${details.slice(0, 500)}`);
+    }
+    return response;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const VALID_FIELD_TYPES: EventFieldType[] = [
+  "text",
+  "tel",
+  "email",
+  "url",
+  "number",
+  "textarea",
+  "select",
+];
+
+function stripCtrl(v: unknown): string {
+  // eslint-disable-next-line no-control-regex
+  return String(v ?? "").replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "").trim();
+}
+
+export function sanitizeFieldConfigs(input: unknown): EventFieldConfig[] {
+  if (!Array.isArray(input) || input.length === 0) {
+    return cloneDefaultFields(["full_name", "phone", "email", "tiktok", "instagram"]);
+  }
+  const seen = new Set<string>();
+  const out: EventFieldConfig[] = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== "object") continue;
+    const obj = raw as Record<string, unknown>;
+    const rawId = stripCtrl(obj.id).toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 40);
+    if (!rawId || seen.has(rawId)) continue;
+    seen.add(rawId);
+    const type = VALID_FIELD_TYPES.includes(obj.type as EventFieldType)
+      ? (obj.type as EventFieldType)
+      : "text";
+    const labelAr = stripCtrl(obj.labelAr).slice(0, 80) || rawId;
+    const labelEn = stripCtrl(obj.labelEn).slice(0, 80) || labelAr;
+    const placeholderAr = stripCtrl(obj.placeholderAr).slice(0, 120);
+    const placeholderEn = stripCtrl(obj.placeholderEn).slice(0, 120);
+    const options =
+      type === "select" && Array.isArray(obj.options)
+        ? obj.options.map((o) => stripCtrl(o).slice(0, 80)).filter(Boolean).slice(0, 30)
+        : undefined;
+    out.push({
+      id: rawId,
+      labelAr,
+      labelEn,
+      ...(placeholderAr ? { placeholderAr } : {}),
+      ...(placeholderEn ? { placeholderEn } : {}),
+      type,
+      enabled: Boolean(obj.enabled),
+      required: Boolean(obj.enabled && obj.required),
+      ...(obj.custom ? { custom: true } : {}),
+      ...(options && options.length > 0 ? { options } : {}),
+    });
+  }
+  return out.length > 0
+    ? out
+    : cloneDefaultFields(["full_name", "phone", "email", "tiktok", "instagram"]);
+}
+
+function parseConfigRow(row: DatabaseRow): EventCampaign | null {
+  if (!row.id.startsWith(CONFIG_PREFIX) || row.id === SEED_SENTINEL_ID) return null;
+  const arr = Array.isArray(row.history) ? row.history : [];
+  const meta = arr.find(
+    (entry): entry is StoredConfigEntry =>
+      Boolean(entry) &&
+      typeof entry === "object" &&
+      (entry as { type?: unknown }).type === "event_config"
+  );
+  const cfg = meta?.config ?? {};
+  const slug =
+    stripCtrl(cfg.slug) || row.id.slice(CONFIG_PREFIX.length);
+  const mode: EventAttendanceMode = cfg.mode === "group" ? "group" : "individual";
+  const maxGroupSize =
+    mode === "group"
+      ? Math.max(2, Math.min(500, Math.trunc(Number(cfg.maxGroupSize) || 15)))
+      : 1;
+  const minGroupSize =
+    mode === "group"
+      ? Math.max(1, Math.min(maxGroupSize, Math.trunc(Number(cfg.minGroupSize) || 2)))
+      : 1;
+  const capacity = Math.max(0, Math.min(5000, Math.trunc(Number(cfg.capacity ?? row.group_size) || 0)));
+
+  return {
+    id: row.id,
+    slug,
+    titleAr: stripCtrl(cfg.titleAr) || row.name,
+    titleEn: stripCtrl(cfg.titleEn) || row.company || row.name,
+    subtitleAr: stripCtrl(cfg.subtitleAr),
+    subtitleEn: stripCtrl(cfg.subtitleEn),
+    descriptionAr: stripCtrl(cfg.descriptionAr),
+    descriptionEn: stripCtrl(cfg.descriptionEn),
+    internalNote: stripCtrl(cfg.internalNote),
+    eventDate: new Date(cfg.eventDate || row.preferred_at).toISOString(),
+    locationAr: stripCtrl(cfg.locationAr) || "مخيم الغدير — طريق بريمان، جدة",
+    locationEn: stripCtrl(cfg.locationEn) || "ALGHDEER Camp — Briman Road, Jeddah",
+    mode,
+    minGroupSize,
+    maxGroupSize,
+    capacity,
+    showOnLanding: Boolean(cfg.showOnLanding),
+    isOpen: cfg.isOpen !== false,
+    autoConfirm: Boolean(cfg.autoConfirm),
+    fields: sanitizeFieldConfigs(cfg.fields),
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at || row.created_at).toISOString(),
+  };
+}
+
+function computeCheckedInCount(history: unknown, maxGuests: number): number {
+  if (!Array.isArray(history)) return 0;
+  let sum = 0;
+  for (const entry of history) {
+    if (
+      entry &&
+      typeof entry === "object" &&
+      (entry as { type?: unknown }).type === "checkin" &&
+      typeof (entry as BookingCheckInEntry).delta === "number"
+    ) {
+      sum += Math.trunc((entry as BookingCheckInEntry).delta);
+    }
+  }
+  return Math.max(0, Math.min(maxGuests, sum));
+}
+
+function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null {
+  if (!row.id.startsWith(REG_PREFIX)) return null;
+  const arr = Array.isArray(row.history) ? row.history : [];
+  const meta = arr.find(
+    (entry): entry is StoredRegEntry =>
+      Boolean(entry) &&
+      typeof entry === "object" &&
+      (entry as { type?: unknown }).type === "event_reg"
+  );
+  const answers: Record<string, string> = {};
+  if (meta?.answers && typeof meta.answers === "object") {
+    for (const [k, v] of Object.entries(meta.answers)) {
+      answers[k] = stripCtrl(v);
+    }
+  }
+  return {
+    id: row.id,
+    eventSlug: stripCtrl(meta?.eventSlug) || "general",
+    eventTitle: stripCtrl(meta?.eventTitle) || row.company || "فعالية الغدير",
+    mode: meta?.mode === "group" ? "group" : "individual",
+    name: row.name,
+    phone: row.phone,
+    email: row.email || "",
+    groupSize: row.group_size,
+    status: isBookingStatus(row.status) ? row.status : "pending",
+    answers,
+    notes: row.notes || "",
+    eventDate: new Date(row.preferred_at).toISOString(),
+    checkedInCount: computeCheckedInCount(row.history, row.group_size),
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
+  };
+}
+
+function buildDefaultTestEvent(): EventCampaign {
+  const now = new Date();
+  const target = new Date(now.getTime() + 10 * 24 * 60 * 60 * 1000);
+  target.setUTCHours(16, 0, 0, 0); // 19:00 KSA
+  const iso = now.toISOString();
+  const slug = "alghdeer-creators-night";
+  return {
+    id: `${CONFIG_PREFIX}${slug}`,
+    slug,
+    titleAr: "أمسية الغدير الخاصة",
+    titleEn: "ALGHDEER Private Night",
+    subtitleAr: "لقاء خاص تحت نجوم الصحراء — تسجيل فردي",
+    subtitleEn: "An intimate desert gathering under the stars — individual pass",
+    descriptionAr:
+      "ليلة شتوية استثنائية في مخيم الغدير بطريق بريمان — جدة، تجمع الضيافة السعودية الأصيلة بالأجواء الحية وتجربة تصوير فريدة. سجّل بياناتك لتصدر تذكرتك الرقمية فورًا.",
+    descriptionEn:
+      "An exceptional winter evening at ALGHDEER Camp on Briman Road, Jeddah — blending authentic Saudi hospitality, live desert ambiance, and unforgettable moments. Register below to issue your digital pass.",
+    internalNote:
+      "الفورم التجريبي (حملة UGC / AGC / Micro-influencers) — ملاحظة داخلية للفريق فقط ولا تظهر للزوار في الصفحة.",
+    eventDate: target.toISOString(),
+    locationAr: "مخيم الغدير — طريق بريمان، جدة",
+    locationEn: "ALGHDEER Camp — Briman Road, Jeddah",
+    mode: "individual",
+    minGroupSize: 1,
+    maxGroupSize: 1,
+    capacity: 60,
+    showOnLanding: true,
+    isOpen: true,
+    autoConfirm: false,
+    fields: cloneDefaultFields(["full_name", "phone", "email", "tiktok", "instagram"]),
+    createdAt: iso,
+    updatedAt: iso,
+  };
+}
+
+function campaignToDatabaseRow(campaign: EventCampaign): DatabaseRow {
+  return {
+    id: `${CONFIG_PREFIX}${campaign.slug}`,
+    name: campaign.titleAr.slice(0, 120) || "فعالية الغدير",
+    phone: "—",
+    email: "",
+    company: (campaign.titleEn || campaign.titleAr).slice(0, 120),
+    group_size: Math.max(1, Math.min(5000, campaign.capacity || 100)),
+    notes: campaign.internalNote.slice(0, 3800),
+    preferred_at: campaign.eventDate,
+    status: campaign.isOpen ? "confirmed" : "completed",
+    source: "staff",
+    created_at: campaign.createdAt,
+    updated_at: campaign.updatedAt,
+    history: [
+      {
+        type: "event_config",
+        config: campaign,
+      },
+    ],
+  };
+}
+
+async function ensureSeeded(rows: DatabaseRow[], staffAccessToken?: string): Promise<DatabaseRow[]> {
+  if (rows.length > 0) return rows;
+  const now = new Date().toISOString();
+  const sentinel: DatabaseRow = {
+    id: SEED_SENTINEL_ID,
+    name: "Events Seed Sentinel",
+    phone: "—",
+    email: "",
+    company: "System",
+    group_size: 1,
+    notes: "Marks initial default event campaign seeded",
+    preferred_at: now,
+    status: "completed",
+    source: "staff",
+    created_at: now,
+    updated_at: now,
+    history: [{ type: "event_seed_sentinel", at: now }],
+  };
+  const defaultEvent = buildDefaultTestEvent();
+  const eventRow = campaignToDatabaseRow(defaultEvent);
+  try {
+    await dbRequest(
+      "?on_conflict=id",
+      {
+        method: "POST",
+        headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+        body: JSON.stringify([sentinel, eventRow]),
+      },
+      staffAccessToken
+    );
+    return [sentinel, eventRow];
+  } catch (err) {
+    console.warn("[events] seed skipped/failed:", err);
+    return rows;
+  }
+}
+
+async function fetchConfigRows(staffAccessToken?: string): Promise<DatabaseRow[]> {
+  const res = await dbRequest(
+    `?id=like.${encodeURIComponent(`${CONFIG_PREFIX}*`)}&select=*&order=created_at.desc`,
+    {},
+    staffAccessToken
+  );
+  const rows = (await res.json()) as DatabaseRow[];
+  return ensureSeeded(rows, staffAccessToken);
+}
+
+async function fetchRegistrationRows(staffAccessToken?: string): Promise<DatabaseRow[]> {
+  const res = await dbRequest(
+    `?id=like.${encodeURIComponent(`${REG_PREFIX}*`)}&select=*&order=created_at.desc`,
+    {},
+    staffAccessToken
+  );
+  return (await res.json()) as DatabaseRow[];
+}
+
+export async function listEventCampaigns(staffAccessToken?: string): Promise<EventCampaign[]> {
+  const rows = await fetchConfigRows(staffAccessToken);
+  return rows
+    .map(parseConfigRow)
+    .filter((c): c is EventCampaign => c !== null)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+export async function listEventRegistrations(
+  slug?: string,
+  staffAccessToken?: string
+): Promise<EventRegistrationRecord[]> {
+  const rows = await fetchRegistrationRows(staffAccessToken);
+  const all = rows
+    .map(parseRegistrationRow)
+    .filter((r): r is EventRegistrationRecord => r !== null);
+  return slug ? all.filter((r) => r.eventSlug === slug) : all;
+}
+
+export async function listEventCampaignSummaries(
+  staffAccessToken?: string
+): Promise<EventCampaignSummary[]> {
+  const [campaigns, regs] = await Promise.all([
+    listEventCampaigns(staffAccessToken),
+    listEventRegistrations(undefined, staffAccessToken),
+  ]);
+  return campaigns.map((campaign) => {
+    const mine = regs.filter((r) => r.eventSlug === campaign.slug);
+    const active = mine.filter((r) => r.status !== "cancelled");
+    return {
+      ...campaign,
+      registeredCount: active.length,
+      registeredGuests: active.reduce((acc, r) => acc + r.groupSize, 0),
+      confirmedCount: active.filter((r) => r.status === "confirmed" || r.status === "deposit").length,
+      pendingCount: active.filter((r) => r.status === "pending").length,
+      checkedInGuests: active.reduce((acc, r) => acc + r.checkedInCount, 0),
+    };
+  });
+}
+
+function toPublicEvent(
+  campaign: EventCampaign,
+  regs: EventRegistrationRecord[]
+): PublicEventCampaign {
+  const active = regs.filter((r) => r.eventSlug === campaign.slug && r.status !== "cancelled");
+  const registeredGuests = active.reduce((acc, r) => acc + r.groupSize, 0);
+  const spotsLeft =
+    campaign.capacity > 0 ? Math.max(0, campaign.capacity - registeredGuests) : null;
+  const { internalNote: _hidden, ...publicFields } = campaign;
+  void _hidden;
+  return {
+    ...publicFields,
+    registeredCount: active.length,
+    registeredGuests,
+    spotsLeft,
+  };
+}
+
+export async function listPublicLandingEvents(): Promise<PublicEventCampaign[]> {
+  const [campaigns, regs] = await Promise.all([
+    listEventCampaigns(),
+    listEventRegistrations(),
+  ]);
+  return campaigns
+    .filter((c) => c.showOnLanding)
+    .sort((a, b) => Date.parse(a.eventDate) - Date.parse(b.eventDate))
+    .map((c) => toPublicEvent(c, regs));
+}
+
+export async function getEventCampaignBySlug(
+  slug: string,
+  staffAccessToken?: string
+): Promise<EventCampaign | null> {
+  const cleanSlug = slugifyEvent(slug);
+  const rows = await fetchConfigRows(staffAccessToken);
+  const match = rows.find((r) => r.id === `${CONFIG_PREFIX}${cleanSlug}`);
+  return match ? parseConfigRow(match) : null;
+}
+
+export async function getPublicEventBySlug(slug: string): Promise<PublicEventCampaign | null> {
+  const [campaign, regs] = await Promise.all([
+    getEventCampaignBySlug(slug),
+    listEventRegistrations(slugifyEvent(slug)),
+  ]);
+  if (!campaign) return null;
+  return toPublicEvent(campaign, regs);
+}
+
+export type SaveEventCampaignInput = {
+  slug?: string;
+  originalSlug?: string;
+  titleAr: string;
+  titleEn?: string;
+  subtitleAr?: string;
+  subtitleEn?: string;
+  descriptionAr?: string;
+  descriptionEn?: string;
+  internalNote?: string;
+  eventDate?: string;
+  locationAr?: string;
+  locationEn?: string;
+  mode?: EventAttendanceMode;
+  minGroupSize?: number;
+  maxGroupSize?: number;
+  capacity?: number;
+  showOnLanding?: boolean;
+  isOpen?: boolean;
+  autoConfirm?: boolean;
+  fields?: EventFieldConfig[];
+};
+
+export async function saveEventCampaign(
+  input: SaveEventCampaignInput,
+  staffAccessToken: string
+): Promise<EventCampaign> {
+  const titleAr = stripCtrl(input.titleAr).slice(0, 120);
+  if (titleAr.length < 2) {
+    throw new Error("يرجى إدخال عنوان الفعالية (حرفان على الأقل).");
+  }
+  const slug = slugifyEvent(input.originalSlug || input.slug || input.titleEn || titleAr);
+  const existing = await getEventCampaignBySlug(slug, staffAccessToken);
+  const now = new Date().toISOString();
+
+  const mode: EventAttendanceMode = input.mode === "group" ? "group" : "individual";
+  const maxGroupSize =
+    mode === "group"
+      ? Math.max(2, Math.min(500, Math.trunc(Number(input.maxGroupSize) || 15)))
+      : 1;
+  const minGroupSize =
+    mode === "group"
+      ? Math.max(1, Math.min(maxGroupSize, Math.trunc(Number(input.minGroupSize) || 2)))
+      : 1;
+  const capacity = Math.max(0, Math.min(5000, Math.trunc(Number(input.capacity ?? existing?.capacity ?? 60))));
+  const parsedDate = input.eventDate ? Date.parse(input.eventDate) : NaN;
+  const eventDate = Number.isFinite(parsedDate)
+    ? new Date(parsedDate).toISOString()
+    : existing?.eventDate || new Date(Date.now() + 7 * 86400000).toISOString();
+
+  const campaign: EventCampaign = {
+    id: `${CONFIG_PREFIX}${slug}`,
+    slug,
+    titleAr,
+    titleEn: stripCtrl(input.titleEn ?? existing?.titleEn ?? titleAr).slice(0, 120),
+    subtitleAr: stripCtrl(input.subtitleAr ?? existing?.subtitleAr ?? "").slice(0, 200),
+    subtitleEn: stripCtrl(input.subtitleEn ?? existing?.subtitleEn ?? "").slice(0, 200),
+    descriptionAr: stripCtrl(input.descriptionAr ?? existing?.descriptionAr ?? "").slice(0, 1500),
+    descriptionEn: stripCtrl(input.descriptionEn ?? existing?.descriptionEn ?? "").slice(0, 1500),
+    internalNote: stripCtrl(input.internalNote ?? existing?.internalNote ?? "").slice(0, 1500),
+    eventDate,
+    locationAr: stripCtrl(input.locationAr ?? existing?.locationAr ?? "مخيم الغدير — طريق بريمان، جدة").slice(0, 160),
+    locationEn: stripCtrl(input.locationEn ?? existing?.locationEn ?? "ALGHDEER Camp — Briman Road, Jeddah").slice(0, 160),
+    mode,
+    minGroupSize,
+    maxGroupSize,
+    capacity,
+    showOnLanding: input.showOnLanding ?? existing?.showOnLanding ?? false,
+    isOpen: input.isOpen ?? existing?.isOpen ?? true,
+    autoConfirm: input.autoConfirm ?? existing?.autoConfirm ?? false,
+    fields: input.fields ? sanitizeFieldConfigs(input.fields) : existing?.fields || cloneDefaultFields(),
+    createdAt: existing?.createdAt || now,
+    updatedAt: now,
+  };
+
+  const row = campaignToDatabaseRow(campaign);
+  const res = await dbRequest(
+    "?on_conflict=id&select=*",
+    {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify(row),
+    },
+    staffAccessToken
+  );
+  const saved = (await res.json()) as DatabaseRow[];
+  const parsed = saved[0] ? parseConfigRow(saved[0]) : null;
+  if (!parsed) throw new Error("تعذر حفظ الفعالية في قاعدة البيانات.");
+  return parsed;
+}
+
+export async function deleteEventCampaign(
+  slug: string,
+  staffAccessToken: string
+): Promise<boolean> {
+  const id = `${CONFIG_PREFIX}${slugifyEvent(slug)}`;
+  const res = await dbRequest(
+    `?id=eq.${encodeURIComponent(id)}&select=id`,
+    {
+      method: "DELETE",
+      headers: { Prefer: "return=representation" },
+    },
+    staffAccessToken
+  );
+  return ((await res.json()) as { id: string }[]).length > 0;
+}
+
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+
+export type CreateEventRegResult =
+  | { ok: true; registration: EventRegistrationRecord; event: EventCampaign }
+  | { ok: false; error: string; statusCode: number };
+
+export async function createEventRegistration(
+  slug: string,
+  payload: { answers: Record<string, unknown>; groupSize?: number }
+): Promise<CreateEventRegResult> {
+  const event = await getEventCampaignBySlug(slug);
+  if (!event) {
+    return { ok: false, error: "الفعالية غير موجودة أو تم إغلاق رابطها.", statusCode: 404 };
+  }
+  if (!event.isOpen) {
+    return { ok: false, error: "التسجيل في هذه الفعالية مغلق حاليًا.", statusCode: 409 };
+  }
+
+  const enabledFields = event.fields.filter((f) => f.enabled);
+  const answers: Record<string, string> = {};
+  for (const field of enabledFields) {
+    const val = stripCtrl(payload.answers?.[field.id]).slice(0, 400);
+    if (field.required && !val) {
+      return {
+        ok: false,
+        error: `يرجى تعبئة الحقل المطلوب: ${field.labelAr}`,
+        statusCode: 400,
+      };
+    }
+    if (val && field.type === "email" && !EMAIL_RE.test(val)) {
+      return { ok: false, error: "يرجى إدخال بريد إلكتروني صحيح.", statusCode: 400 };
+    }
+    if (val && field.type === "tel") {
+      const digits = val.replace(/\D/g, "");
+      if (digits.length < 8) {
+        return { ok: false, error: "يرجى إدخال رقم جوال صحيح.", statusCode: 400 };
+      }
+    }
+    if (val) answers[field.id] = val;
+  }
+
+  const groupSize =
+    event.mode === "individual"
+      ? 1
+      : Math.max(
+          event.minGroupSize,
+          Math.min(event.maxGroupSize, Math.trunc(Number(payload.groupSize) || event.minGroupSize))
+        );
+
+  if (event.capacity > 0) {
+    const existingRegs = await listEventRegistrations(event.slug);
+    const used = existingRegs
+      .filter((r) => r.status !== "cancelled")
+      .reduce((acc, r) => acc + r.groupSize, 0);
+    if (used + groupSize > event.capacity) {
+      const left = Math.max(0, event.capacity - used);
+      return {
+        ok: false,
+        error:
+          left === 0
+            ? "اكتمل العدد المسموح به في هذه الفعالية."
+            : `المتبقي فقط ${left} مقعد في هذه الفعالية.`,
+        statusCode: 409,
+      };
+    }
+  }
+
+  const name = (answers.full_name || Object.values(answers)[0] || "ضيف الغدير").slice(0, 120);
+  const safeName = name.length >= 2 ? name : `${name} ضيف`.slice(0, 120);
+  const phone = (answers.phone || "—").slice(0, 40);
+  const email = (answers.email || "").slice(0, 160);
+
+  const summaryParts = enabledFields
+    .filter((f) => f.id !== "full_name" && f.id !== "phone" && f.id !== "email" && answers[f.id])
+    .map((f) => `${f.labelAr}: ${answers[f.id]}`);
+  const modeNote = event.mode === "individual" ? "تسجيل فردي (1 شخص)" : `تسجيل جماعي (${groupSize} أشخاص)`;
+  const notes = [modeNote, ...summaryParts].join(" | ").slice(0, 3900);
+
+  const initialStatus: BookingStatus = event.autoConfirm ? "confirmed" : "pending";
+  const createdAt = new Date().toISOString();
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const id = `${REG_PREFIX}${randomUUID().substring(0, 6).toUpperCase()}`;
+    const row: DatabaseRow = {
+      id,
+      name: safeName,
+      phone,
+      email,
+      company: event.titleAr.slice(0, 120),
+      group_size: groupSize,
+      notes,
+      preferred_at: event.eventDate,
+      status: initialStatus,
+      source: "website",
+      created_at: createdAt,
+      updated_at: createdAt,
+      history: [
+        {
+          type: "event_reg",
+          eventSlug: event.slug,
+          eventTitle: event.titleAr,
+          mode: event.mode,
+          answers,
+        },
+        { status: initialStatus, at: createdAt },
+      ],
+    };
+
+    try {
+      const res = await dbRequest("?select=*", {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify(row),
+      });
+      const inserted = (await res.json()) as DatabaseRow[];
+      const reg = inserted[0] ? parseRegistrationRow(inserted[0]) : null;
+      if (!reg) throw new Error("Failed to parse inserted registration");
+      return { ok: true, registration: reg, event };
+    } catch (error) {
+      if (attempt < 4 && error instanceof Error && error.message.includes("(409)")) continue;
+      throw error;
+    }
+  }
+
+  return { ok: false, error: "تعذر إصدار رقم التذكرة، حاول مرة أخرى.", statusCode: 500 };
+}

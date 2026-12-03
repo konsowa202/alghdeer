@@ -113,13 +113,26 @@ function computeCheckedInCount(checkIns: BookingCheckInEntry[], maxGuests: numbe
   return Math.max(0, Math.min(maxGuests, sum));
 }
 
+function normalizeExtraHistory(value: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (entry): entry is Record<string, unknown> =>
+      Boolean(entry) &&
+      typeof entry === "object" &&
+      typeof (entry as { type?: unknown }).type === "string" &&
+      (entry as { type?: unknown }).type !== "checkin"
+  );
+}
+
 function mergeHistoryForStorage(
   statuses: BookingHistoryEntry[],
-  checkIns: BookingCheckInEntry[]
-): Array<BookingHistoryEntry | BookingCheckInEntry> {
-  return [...statuses.slice(-100), ...checkIns.slice(-400)].sort(
+  checkIns: BookingCheckInEntry[],
+  extras: Array<Record<string, unknown>> = []
+): Array<BookingHistoryEntry | BookingCheckInEntry | Record<string, unknown>> {
+  const chronological = [...statuses.slice(-100), ...checkIns.slice(-400)].sort(
     (a, b) => Date.parse(a.at) - Date.parse(b.at)
   );
+  return [...extras, ...chronological];
 }
 
 function normalizeRecord(row: DatabaseBooking): BookingRecord {
@@ -145,10 +158,19 @@ function normalizeRecord(row: DatabaseBooking): BookingRecord {
   };
 }
 
-export async function listBookings(staffAccessToken: string): Promise<BookingRecord[]> {
+export async function listBookings(
+  staffAccessToken: string,
+  options?: { includeEvents?: boolean }
+): Promise<BookingRecord[]> {
   const response = await databaseRequest("?select=*&order=created_at.desc", {}, staffAccessToken);
   const rows = (await response.json()) as DatabaseBooking[];
-  return rows.map(normalizeRecord);
+  return rows
+    .filter((row) => {
+      if (row.id.startsWith("EVTCFG-")) return false;
+      if (!options?.includeEvents && row.id.startsWith("EVT-")) return false;
+      return true;
+    })
+    .map(normalizeRecord);
 }
 
 export async function getBooking(id: string, staffAccessToken: string): Promise<BookingRecord | null> {
@@ -238,7 +260,8 @@ export async function updateBookingStatus(id: string, status: BookingStatus, sta
   const at = new Date().toISOString();
   const statuses = [...normalizeHistory(current.history), { status, at }].slice(-100);
   const checkIns = normalizeCheckIns(current.history);
-  const history = mergeHistoryForStorage(statuses, checkIns);
+  const extras = normalizeExtraHistory(current.history);
+  const history = mergeHistoryForStorage(statuses, checkIns, extras);
   // The old history is the optimistic lock: a concurrent status/check-in change fails
   // instead of silently erasing another staff member's audit entry.
   const updated = await databaseRequest(
@@ -344,7 +367,8 @@ export async function recordBookingCheckIn(
       ...(staffUserId ? { by: staffUserId } : {}),
     },
   ];
-  const history = mergeHistoryForStorage(statuses, checkIns);
+  const extras = normalizeExtraHistory(current.history);
+  const history = mergeHistoryForStorage(statuses, checkIns, extras);
 
   const updated = await databaseRequest(
     `?id=eq.${safeId}&history=eq.${encodeURIComponent(JSON.stringify(current.history))}&select=*`,

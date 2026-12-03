@@ -1,0 +1,242 @@
+import type { BookingStatus } from "./bookings-types";
+
+export type EventAttendanceMode = "individual" | "group";
+
+export type EventFieldType =
+  | "text"
+  | "tel"
+  | "email"
+  | "url"
+  | "number"
+  | "textarea"
+  | "select";
+
+export type EventFieldConfig = {
+  /** Stable identifier stored in registration answers (e.g. "full_name", "tiktok", "instagram", or custom id). */
+  id: string;
+  labelAr: string;
+  labelEn: string;
+  placeholderAr?: string;
+  placeholderEn?: string;
+  type: EventFieldType;
+  enabled: boolean;
+  required: boolean;
+  /** Built-in system field vs custom field added by staff. */
+  custom?: boolean;
+  /** Optional choices when type === "select". */
+  options?: string[];
+};
+
+export type EventCampaign = {
+  /** Storage record id: "EVTCFG-<slug>" */
+  id: string;
+  slug: string;
+  titleAr: string;
+  titleEn: string;
+  subtitleAr: string;
+  subtitleEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  /** Staff-only internal note (never exposed to public landing or registration form). */
+  internalNote: string;
+  /** ISO 8601 date/time of the event. */
+  eventDate: string;
+  locationAr: string;
+  locationEn: string;
+  /** "individual" = 1 person per ticket, "group" = attendee selects group count. */
+  mode: EventAttendanceMode;
+  minGroupSize: number;
+  maxGroupSize: number;
+  /** Total guest capacity for the event (0 = unlimited). */
+  capacity: number;
+  /** Whether this event appears in the "فعالياتنا القريبة" section on the landing page. */
+  showOnLanding: boolean;
+  /** Whether new registrations are accepted. */
+  isOpen: boolean;
+  /** If true, issued tickets start as "confirmed" (QR immediately active); otherwise "pending" until staff confirms. */
+  autoConfirm: boolean;
+  fields: EventFieldConfig[];
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** Safe public projection (strips staff-only internalNote). */
+export type PublicEventCampaign = Omit<EventCampaign, "internalNote"> & {
+  registeredCount: number;
+  registeredGuests: number;
+  spotsLeft: number | null;
+};
+
+export type EventRegistrationRecord = {
+  /** Ticket ID, e.g. "EVT-4A9B12" — compatible with Gate Scanner. */
+  id: string;
+  eventSlug: string;
+  eventTitle: string;
+  mode: EventAttendanceMode;
+  name: string;
+  phone: string;
+  email: string;
+  groupSize: number;
+  status: BookingStatus;
+  answers: Record<string, string>;
+  notes: string;
+  eventDate: string;
+  checkedInCount: number;
+  createdAt: string;
+  updatedAt?: string;
+};
+
+export type EventCampaignSummary = EventCampaign & {
+  registeredCount: number;
+  registeredGuests: number;
+  confirmedCount: number;
+  pendingCount: number;
+  checkedInGuests: number;
+};
+
+/** Built-in field library available in every campaign builder. */
+export const DEFAULT_FIELD_LIBRARY: EventFieldConfig[] = [
+  {
+    id: "full_name",
+    labelAr: "الاسم الكامل",
+    labelEn: "Full Name",
+    placeholderAr: "اكتب اسمك الكامل",
+    placeholderEn: "Enter your full name",
+    type: "text",
+    enabled: true,
+    required: true,
+  },
+  {
+    id: "phone",
+    labelAr: "رقم الجوال",
+    labelEn: "Mobile Number",
+    placeholderAr: "05XXXXXXXX",
+    placeholderEn: "05XXXXXXXX",
+    type: "tel",
+    enabled: true,
+    required: true,
+  },
+  {
+    id: "email",
+    labelAr: "البريد الإلكتروني",
+    labelEn: "Email Address",
+    placeholderAr: "name@example.com",
+    placeholderEn: "name@example.com",
+    type: "email",
+    enabled: true,
+    required: true,
+  },
+  {
+    id: "tiktok",
+    labelAr: "حساب تيك توك",
+    labelEn: "TikTok Account",
+    placeholderAr: "@username أو رابط حساب تيك توك",
+    placeholderEn: "@username or TikTok profile link",
+    type: "text",
+    enabled: true,
+    required: true,
+  },
+  {
+    id: "instagram",
+    labelAr: "رابط إنستجرام",
+    labelEn: "Instagram Profile Link",
+    placeholderAr: "https://instagram.com/username أو @username",
+    placeholderEn: "https://instagram.com/username or @username",
+    type: "url",
+    enabled: true,
+    required: true,
+  },
+  {
+    id: "snapchat",
+    labelAr: "حساب سناب شات",
+    labelEn: "Snapchat Account",
+    placeholderAr: "@username",
+    placeholderEn: "@username",
+    type: "text",
+    enabled: false,
+    required: false,
+  },
+  {
+    id: "x_account",
+    labelAr: "حساب X (تويتر)",
+    labelEn: "X (Twitter) Account",
+    placeholderAr: "@username",
+    placeholderEn: "@username",
+    type: "text",
+    enabled: false,
+    required: false,
+  },
+  {
+    id: "company",
+    labelAr: "الجهة / الشركة",
+    labelEn: "Company / Brand",
+    placeholderAr: "اسم الشركة أو الجهة",
+    placeholderEn: "Company or brand name",
+    type: "text",
+    enabled: false,
+    required: false,
+  },
+  {
+    id: "city",
+    labelAr: "المدينة",
+    labelEn: "City",
+    placeholderAr: "جدة، الرياض...",
+    placeholderEn: "Jeddah, Riyadh...",
+    type: "text",
+    enabled: false,
+    required: false,
+  },
+  {
+    id: "notes",
+    labelAr: "ملاحظات إضافية",
+    labelEn: "Additional Notes",
+    placeholderAr: "أي تفاصيل أو طلبات خاصة",
+    placeholderEn: "Any special requests or notes",
+    type: "textarea",
+    enabled: false,
+    required: false,
+  },
+];
+
+export function cloneDefaultFields(enabledIds?: string[]): EventFieldConfig[] {
+  return DEFAULT_FIELD_LIBRARY.map((field) => ({
+    ...field,
+    ...(enabledIds
+      ? {
+          enabled: enabledIds.includes(field.id),
+          required: enabledIds.includes(field.id) ? field.required || field.id === "full_name" : false,
+        }
+      : {}),
+  }));
+}
+
+export function slugifyEvent(input: string): string {
+  const cleaned = input
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 48);
+  return cleaned || `event-${Date.now().toString(36).slice(-5)}`;
+}
+
+/** Normalizes a TikTok or Instagram handle/URL into a clickable profile link. */
+export function socialProfileUrl(platform: "tiktok" | "instagram" | "snapchat" | "x", raw: string): string | null {
+  const v = (raw || "").trim();
+  if (!v) return null;
+  if (/^https?:\/\//i.test(v)) return v;
+  const handle = v.replace(/^@+/, "").replace(/^\/+/, "").split(/[/?#\s]/)[0];
+  if (!handle) return null;
+  switch (platform) {
+    case "tiktok":
+      return `https://www.tiktok.com/@${encodeURIComponent(handle)}`;
+    case "instagram":
+      return `https://www.instagram.com/${encodeURIComponent(handle)}`;
+    case "snapchat":
+      return `https://www.snapchat.com/add/${encodeURIComponent(handle)}`;
+    case "x":
+      return `https://x.com/${encodeURIComponent(handle)}`;
+  }
+}

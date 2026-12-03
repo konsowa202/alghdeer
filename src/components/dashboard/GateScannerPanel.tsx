@@ -79,7 +79,7 @@ export default function GateScannerPanel() {
 
   const refreshBookings = useCallback(async () => {
     try {
-      const res = await fetch("/api/bookings", { credentials: "include", cache: "no-store" });
+      const res = await fetch("/api/bookings?includeEvents=1", { credentials: "include", cache: "no-store" });
       if (!res.ok) return;
       const data = (await res.json()) as { bookings?: BookingRecord[] };
       if (Array.isArray(data.bookings)) {
