@@ -1,27 +1,20 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import QRCode from "qrcode";
+import React, { useMemo, useState } from "react";
 import { useLanguage } from "@/context/LanguageContext";
 import { minPreferredDatetimeLocal } from "@/lib/format-datetime-local";
 import { MIN_LEAD_MS } from "@/lib/bookings-types";
-import { downloadIcsFile } from "@/lib/calendar-wallet";
-import { downloadTicketImage } from "@/lib/ticket-canvas";
-import { buildTicketQrPayload } from "@/lib/ticket-qr";
 import { trackBooking, trackContactClick } from "@/lib/analytics";
 import {
   CheckCircle2,
   Star,
   MessageCircle,
   RotateCcw,
-  Calendar,
-  Download,
-  QrCode,
-  X,
-  ShieldCheck,
+  Send,
+  PhoneCall,
 } from "lucide-react";
 
-interface IssuedTicket {
+interface SubmittedInquiry {
   id: string;
   name: string;
   phone: string;
@@ -31,35 +24,13 @@ interface IssuedTicket {
   preferredAt: string;
   rawDate: string;
   notes: string;
-  status?: "pending" | "confirmed" | "deposit" | "completed" | "cancelled";
 }
 
-async function sendFormSubmitCopy(ticket: IssuedTicket) {
+async function sendFormSubmitCopy(inquiry: SubmittedInquiry) {
   try {
     const cleanPhone =
-      ticket.phone && ticket.phone !== "—" ? ticket.phone.replace(/[^0-9]/g, "") : "";
+      inquiry.phone && inquiry.phone !== "—" ? inquiry.phone.replace(/[^0-9]/g, "") : "";
     const waUrl = cleanPhone ? `https://wa.me/${cleanPhone}` : "—";
-
-    const fields: Record<string, string> = {
-      _subject: `[Form Submitted] حجز جديد ${ticket.id} — ${ticket.name}`,
-      _template: "table",
-      _captcha: "false",
-      "حالة النموذج": "تم إرسال الفورم (Form Submitted)",
-      "رقم التذكرة": ticket.id,
-      "اسم العميل": ticket.name,
-      "الجوال / واتساب": ticket.phone,
-      "البريد الإلكتروني": ticket.email || "—",
-      "الجهة / المناسبة": ticket.company,
-      "عدد الضيوف": `${ticket.groupSize} شخص`,
-      "الموعد المطلوب": ticket.preferredAt,
-      "ملاحظات": ticket.notes || "—",
-      "واتساب العميل": waUrl,
-      "لوحة التحكم": "https://www.alghder.com/dashboard/bookings",
-    };
-
-    if (ticket.email) {
-      fields._replyto = ticket.email;
-    }
 
     await fetch("https://formsubmit.co/ajax/abeer.alghader@gmail.com", {
       method: "POST",
@@ -67,11 +38,23 @@ async function sendFormSubmitCopy(ticket: IssuedTicket) {
         "Content-Type": "application/json",
         Accept: "application/json",
       },
-      body: JSON.stringify(fields),
-      keepalive: true,
+      body: JSON.stringify({
+        _subject: `طلب حجز جديد من موقع الغدير - ${inquiry.name} (${inquiry.id})`,
+        _template: "table",
+        _captcha: "false",
+        "رقم الطلب": inquiry.id,
+        "اسم العميل": inquiry.name,
+        "رقم الجوال": inquiry.phone,
+        "رابط واتساب العميل": waUrl,
+        "البريد الإلكتروني": inquiry.email || "—",
+        "الجهة / الشركة": inquiry.company,
+        "عدد الضيوف": `${inquiry.groupSize} شخص`,
+        "الموعد التقريبي": inquiry.preferredAt,
+        "ملاحظات إضافية": inquiry.notes || "لا توجد ملاحظات",
+      }),
     });
-  } catch (err) {
-    console.warn("[booking-form] client notification error:", err);
+  } catch {
+    // Non-blocking: booking is already saved in the camp dashboard database.
   }
 }
 
@@ -88,30 +71,16 @@ export default function ContactBookingForm() {
   const [website, setWebsite] = useState(""); // honeypot — must stay empty
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [issuedTicket, setIssuedTicket] = useState<IssuedTicket | null>(null);
-  const [showWalletModal, setShowWalletModal] = useState(false);
-  const [downloadingImage, setDownloadingImage] = useState(false);
+  const [submitted, setSubmitted] = useState<SubmittedInquiry | null>(null);
 
   const minLocal = useMemo(() => minPreferredDatetimeLocal(MIN_LEAD_MS), []);
-
-  async function handleDownloadImage() {
-    if (!issuedTicket) return;
-    setDownloadingImage(true);
-    try {
-      await downloadTicketImage(issuedTicket);
-    } catch {
-      // Fallback
-    } finally {
-      setDownloadingImage(false);
-    }
-  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
 
     if (!name.trim()) {
-      setError(isAr ? "يرجى كتابة اسم الضيف." : "Please enter your name.");
+      setError(isAr ? "يرجى كتابة اسم الضيف أو المسؤول." : "Please enter your name.");
       return;
     }
 
@@ -130,7 +99,6 @@ export default function ContactBookingForm() {
 
     setLoading(true);
 
-    // Generate local unique ticket serial (e.g. ALG-4796)
     const generatedSerial = "ALG-" + Math.floor(1000 + Math.random() * 9000);
     const guestCount = parsedGroupSize;
     const formattedDate = preferredLocal
@@ -138,14 +106,15 @@ export default function ContactBookingForm() {
           dateStyle: "full",
           timeStyle: "short",
         })
-      : isAr ? "يُحدد مع الإدارة" : "To be arranged";
+      : isAr
+        ? "يُحدد مع الفريق"
+        : "To be arranged with team";
 
     const rawIsoDate = preferredLocal
       ? new Date(preferredLocal).toISOString()
       : new Date().toISOString();
 
     try {
-      // 1. Post to API to store in database/dashboard
       let res: Response;
       try {
         res = await fetch("/api/bookings", {
@@ -160,19 +129,18 @@ export default function ContactBookingForm() {
             groupSize: guestCount,
             notes: notes.trim(),
             preferredAt: rawIsoDate,
-            website, // honeypot — always empty for humans
+            website,
           }),
         });
       } catch {
         setError(
           isAr
-            ? "لا يوجد اتصال بالخادم. لم يتم إصدار تذكرة؛ حاول مرة أخرى أو تواصل واتساب."
-            : "No server connection. No ticket was issued; please retry or contact us on WhatsApp."
+            ? "لا يوجد اتصال بالخادم. لم يتم إرسال التفاصيل؛ حاول مرة أخرى أو تواصل واتساب."
+            : "No server connection. Please retry or contact us on WhatsApp."
         );
         return;
       }
 
-      // Validation, rate limits and persistence failures never issue a ticket.
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
         setError(
@@ -188,15 +156,14 @@ export default function ContactBookingForm() {
       if (!data.id) {
         setError(
           isAr
-            ? "لم يؤكد الخادم حفظ الطلب. لم يتم إصدار تذكرة؛ حاول مرة أخرى."
-            : "The server did not confirm the booking. No ticket was issued; please retry."
+            ? "لم يؤكد الخادم استلام الطلب. حاول مرة أخرى."
+            : "The server did not confirm receipt. Please retry."
         );
         return;
       }
-      const finalId = String(data.id);
 
-      const ticket: IssuedTicket = {
-        id: finalId,
+      const inquiry: SubmittedInquiry = {
+        id: String(data.id),
         name: name.trim(),
         phone: phone.trim() || "—",
         email: email.trim(),
@@ -205,216 +172,152 @@ export default function ContactBookingForm() {
         preferredAt: formattedDate,
         rawDate: rawIsoDate,
         notes: notes.trim(),
-        status: "pending",
       };
       trackBooking({ occasion: company.trim(), guests: guestCount });
-      sendFormSubmitCopy(ticket);
-      setIssuedTicket(ticket);
+      sendFormSubmitCopy(inquiry);
+      setSubmitted(inquiry);
     } finally {
       setLoading(false);
     }
   }
 
-  const directWaUrl = issuedTicket
+  const directWaUrl = submitted
     ? `https://wa.me/966594322226?text=${encodeURIComponent(
-        `مرحباً مخيمات الغدير 🏕️\nأرغب بتأكيد حجز تذكرتي برقم:\n№ ${issuedTicket.id}\n• اسم الضيف: ${issuedTicket.name}\n${issuedTicket.phone !== "—" ? `• رقم الجوال: ${issuedTicket.phone}\n` : ""}${issuedTicket.email ? `• البريد: ${issuedTicket.email}\n` : ""}${issuedTicket.company !== "—" ? `• المناسبة/الجهة: ${issuedTicket.company}\n` : ""}• عدد الضيوف: ${issuedTicket.groupSize} شخص\n• موعد الفعالية: ${issuedTicket.preferredAt}\n${issuedTicket.notes ? `• ملاحظات: ${issuedTicket.notes}\n` : ""}يرجى تأكيد الحجز وإرسال تفاصيل التجهيزات والموقع.`
+        `مرحباً فريق مخيم الغدير 🏕️\nأرسلت تفاصيل طلب حجز (شركات / مجموعات) عبر الموقع:\n• رقم الطلب: ${submitted.id}\n• الاسم: ${submitted.name}\n${submitted.phone !== "—" ? `• رقم الجوال: ${submitted.phone}\n` : ""}${submitted.email ? `• البريد: ${submitted.email}\n` : ""}${submitted.company !== "—" ? `• الجهة / الشركة: ${submitted.company}\n` : ""}• عدد الضيوف: ${submitted.groupSize} شخص\n• الموعد التقريبي: ${submitted.preferredAt}\n${submitted.notes ? `• ملاحظات: ${submitted.notes}\n` : ""}بانتظار تواصلكم لتأكيد التفاصيل والترتيبات.`
       )}`
     : "https://wa.me/966594322226";
 
-  const [qrImageUrl, setQrImageUrl] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    if (!issuedTicket) {
-      setQrImageUrl("");
-      return;
-    }
-    QRCode.toDataURL(
-      buildTicketQrPayload({
-        id: issuedTicket.id,
-        name: issuedTicket.name,
-        preferredAt: issuedTicket.preferredAt,
-      }),
-      { width: 240, margin: 1, color: { dark: "#0B0C10", light: "#f4ead2" } }
-    )
-      .then((url) => {
-        if (active) setQrImageUrl(url);
-      })
-      .catch(() => {
-        if (active) setQrImageUrl("");
-      });
-    return () => {
-      active = false;
-    };
-  }, [issuedTicket]);
-
   return (
     <div className="relative w-full">
-      {/* Outer Ticket Container (Exact Beige Retro Aesthetic) */}
+      {/* Outer Desert Paper Container */}
       <div className="relative bg-[#f4ead2] text-[#1a1610] rounded-none shadow-[0_20px_60px_rgba(0,0,0,0.65)] overflow-hidden">
         {/* 4 Corner Cutout Notches */}
-        <span className="pointer-events-none absolute -top-4 -left-4 w-8 h-8 rounded-full bg-[#0B0C10] z-20" />
-        <span className="pointer-events-none absolute -top-4 -right-4 w-8 h-8 rounded-full bg-[#0B0C10] z-20" />
-        <span className="pointer-events-none absolute -bottom-4 -left-4 w-8 h-8 rounded-full bg-[#0B0C10] z-20" />
-        <span className="pointer-events-none absolute -bottom-4 -right-4 w-8 h-8 rounded-full bg-[#0B0C10] z-20" />
+        <span className="pointer-events-none absolute -top-4 -left-4 w-8 h-8 rounded-full bg-[#241B13] z-20" />
+        <span className="pointer-events-none absolute -top-4 -right-4 w-8 h-8 rounded-full bg-[#241B13] z-20" />
+        <span className="pointer-events-none absolute -bottom-4 -left-4 w-8 h-8 rounded-full bg-[#241B13] z-20" />
+        <span className="pointer-events-none absolute -bottom-4 -right-4 w-8 h-8 rounded-full bg-[#241B13] z-20" />
 
-        {issuedTicket ? (
+        {submitted ? (
           /* ============================================================ */
-          /* TICKET ISSUED SUCCESS VIEW (AUTHENTIC RETRO TICKET PRESERVED) */
+          /* SENT TO TEAM CONFIRMATION VIEW (NO INSTANT TICKET ISSUED)     */
           /* ============================================================ */
           <div className="grid grid-cols-1 md:grid-cols-12">
-            {/* Main Ticket Area (8 cols) */}
+            {/* Main Confirmation Area (8 cols) */}
             <div className="md:col-span-8 p-5 sm:p-7 md:p-8 flex flex-col justify-between">
-              <div className="border-2 border-[#1a1610]/30 p-4 sm:p-6 relative">
+              <div className="border-2 border-[#1a1610]/25 p-5 sm:p-7 relative">
                 {/* Header Bar */}
-                <div className="flex items-center justify-between border-b-2 border-[#1a1610]/20 pb-3 mb-4">
+                <div className="flex items-center justify-between border-b-2 border-[#1a1610]/15 pb-3.5 mb-5">
                   <div className="flex items-center gap-1.5 text-[#b5382a]">
                     <Star size={14} className="fill-current" />
                     <Star size={16} className="fill-[#1a1610] text-[#1a1610]" />
                     <Star size={14} className="fill-current" />
                   </div>
                   <div className="text-center">
-                    <span className="block text-[10px] tracking-[0.22em] uppercase font-bold text-[#b5382a]">
-                      {isAr ? "PENDING CONFIRMATION • تذكرة مبدئية بانتظار التأكيد" : "PENDING CONFIRMATION • NOT YET ACTIVE"}
+                    <span className="block text-[10px] tracking-[0.22em] uppercase font-bold text-emerald-800">
+                      {isAr ? "SENT TO TEAM • تم الإرسال للفريق" : "SENT TO TEAM"}
                     </span>
-                    <h3 className="text-xl sm:text-2xl font-black tracking-[0.08em] uppercase text-[#1a1610] leading-tight">
-                      {isAr ? "تم إصدار تذكرتك المبدئية" : "ALGHDEER PROVISIONAL TICKET"}
+                    <h3 className="text-xl sm:text-2xl font-black text-[#1a1610] leading-tight mt-0.5">
+                      {isAr ? "تم إرسال التفاصيل إلى الفريق" : "Details Sent to Our Team"}
                     </h3>
                   </div>
                   <span dir="ltr" className="text-xs font-mono font-black text-[#b5382a]">
-                    № {issuedTicket.id}
+                    #{submitted.id}
                   </span>
                 </div>
 
-                {/* Status Callout Banner — Requires Confirmation */}
-                <div className="mb-4 p-3 bg-[#b5382a]/10 border-2 border-[#b5382a]/40 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-start gap-2">
-                    <CheckCircle2 size={18} className="text-[#b5382a] shrink-0 mt-0.5" />
-                    <div className="text-xs text-[#1a1610]">
-                      <p className="font-black text-[#b5382a]">
-                        {isAr ? "تنويه هام: هذه التذكرة لا تزال بحاجة لتأكيد الإدارة" : "Important: This ticket still requires confirmation"}
-                      </p>
-                      <p className="font-semibold text-[#1a1610]/80 mt-0.5">
-                        {isAr
-                          ? "تم تسجيل طلبك في النظام، ولن يُفعّل رمز QR أو الدخول إلا بعد تأكيد الحجز من إدارة المخيم."
-                          : "Your request is saved, and QR entry will only activate once camp management confirms your booking."}
-                      </p>
-                    </div>
+                {/* Prominent Team Callback Message */}
+                <div className="mb-5 p-4 bg-emerald-800/10 border-2 border-emerald-800/30 flex items-start gap-3">
+                  <CheckCircle2 size={22} className="text-emerald-800 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <p className="text-sm sm:text-base font-black text-[#1a1610]">
+                      {isAr
+                        ? "تم الإرسال للفريق بنجاح، وسوف يعاود الفريق الاتصال بك قريبًا."
+                        : "Sent to our team — we will call you back shortly."}
+                    </p>
+                    <p className="text-xs font-semibold text-[#1a1610]/75 leading-relaxed">
+                      {isAr
+                        ? "تم تسجيل تفاصيل طلبك لدى إدارة مخيم الغدير، ويمكنك أيضًا إرسال التفاصيل مباشرة عبر واتساب لتسريع التواصل وتأكيد الحجز."
+                        : "Your inquiry has been logged with ALGHDEER management. You can also send the details directly via WhatsApp for faster confirmation."}
+                    </p>
                   </div>
-                  <span className="text-[10px] font-mono uppercase font-bold px-2.5 py-1 bg-[#b5382a] text-[#f4ead2]">
-                    {isAr ? "بانتظار التأكيد • PENDING" : "PENDING CONFIRMATION"}
-                  </span>
                 </div>
 
-                {/* Details Table */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs mb-4">
+                {/* Submitted Details Summary */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div className="border-b border-[#1a1610]/15 pb-1.5">
-                    <span className="text-[10px] font-bold text-[#1a1610]/60 block">{isAr ? "اسم الضيف:" : "Guest Name:"}</span>
-                    <span className="font-bold text-sm text-[#1a1610]">{issuedTicket.name}</span>
+                    <span className="text-[10px] font-bold text-[#1a1610]/60 block">
+                      {isAr ? "الاسم:" : "Name:"}
+                    </span>
+                    <span className="font-bold text-sm text-[#1a1610]">{submitted.name}</span>
                   </div>
                   <div className="border-b border-[#1a1610]/15 pb-1.5">
-                    <span className="text-[10px] font-bold text-[#1a1610]/60 block">{isAr ? "الجهة / المناسبة:" : "Occasion:"}</span>
-                    <span className="font-bold text-sm text-[#1a1610]">{issuedTicket.company !== "—" ? issuedTicket.company : (isAr ? "حجز مناسبة خاصة" : "Private Booking")}</span>
+                    <span className="text-[10px] font-bold text-[#1a1610]/60 block">
+                      {isAr ? "الجهة / الشركة:" : "Company / Group:"}
+                    </span>
+                    <span className="font-bold text-sm text-[#1a1610]">
+                      {submitted.company !== "—"
+                        ? submitted.company
+                        : isAr
+                          ? "شركات ومجموعات"
+                          : "Corporate & Group"}
+                    </span>
                   </div>
                   <div className="border-b border-[#1a1610]/15 pb-1.5">
-                    <span className="text-[10px] font-bold text-[#1a1610]/60 block">{isAr ? "عدد الضيوف:" : "Guests:"}</span>
-                    <span className="font-bold text-sm text-[#1a1610]">{issuedTicket.groupSize} {isAr ? "شخص" : "Guests"}</span>
+                    <span className="text-[10px] font-bold text-[#1a1610]/60 block">
+                      {isAr ? "عدد الضيوف:" : "Guests:"}
+                    </span>
+                    <span className="font-bold text-sm text-[#1a1610]">
+                      {submitted.groupSize} {isAr ? "شخص" : "Guests"}
+                    </span>
                   </div>
                   <div className="border-b border-[#1a1610]/15 pb-1.5">
-                    <span className="text-[10px] font-bold text-[#1a1610]/60 block">{isAr ? "موعد الفعالية:" : "Date & Time:"}</span>
-                    <span className="font-bold text-sm text-[#1a1610]">{issuedTicket.preferredAt}</span>
+                    <span className="text-[10px] font-bold text-[#1a1610]/60 block">
+                      {isAr ? "الموعد التقريبي:" : "Approximate Date:"}
+                    </span>
+                    <span className="font-bold text-sm text-[#1a1610]">
+                      {submitted.preferredAt}
+                    </span>
                   </div>
-                  {issuedTicket.notes ? (
+                  {submitted.notes ? (
                     <div className="sm:col-span-2 border-b border-[#1a1610]/15 pb-1.5">
-                      <span className="text-[10px] font-bold text-[#1a1610]/60 block">{isAr ? "ملاحظات وتجهيزات خاصة:" : "Special Notes:"}</span>
-                      <span className="font-medium text-xs text-[#1a1610]">{issuedTicket.notes}</span>
+                      <span className="text-[10px] font-bold text-[#1a1610]/60 block">
+                        {isAr ? "الملاحظات:" : "Notes:"}
+                      </span>
+                      <span className="font-medium text-xs text-[#1a1610]">{submitted.notes}</span>
                     </div>
                   ) : null}
-                </div>
-
-                {/* Wallet & Pass Actions (Authentic Digital Pass & Calendar) */}
-                <div className="pt-3 border-t border-[#1a1610]/20">
-                  <span className="block text-[10px] font-bold uppercase tracking-[0.2em] text-[#1a1610]/70 mb-2">
-                    {isAr ? "حفظ التذكرة كبطاقة رقمية وفي التقويم:" : "Save Digital Pass & Calendar:"}
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {/* 1. Save Image to Photos / Gallery */}
-                    <button
-                      type="button"
-                      disabled={downloadingImage}
-                      onClick={handleDownloadImage}
-                      className="group relative flex items-center justify-center gap-2 py-2.5 px-3 bg-[#1a1610] hover:bg-black text-[#f4ead2] ticket-mask-cutout rounded-none border-y border-dashed border-[#f4ead2]/30 text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-60 overflow-hidden"
-                    >
-                      <Download size={14} className="text-[#cba135]" />
-                      <span>{downloadingImage ? (isAr ? "جاري التوليد..." : "Saving...") : (isAr ? "حفظ التذكرة بالصور (PNG)" : "Save to Photos (PNG)")}</span>
-                    </button>
-
-                    {/* 2. Interactive Digital Wallet Pass Modal */}
-                    <button
-                      type="button"
-                      onClick={() => setShowWalletModal(true)}
-                      className="group relative flex items-center justify-center gap-2 py-2.5 px-3 bg-white hover:bg-zinc-100 text-[#1a1610] ticket-mask-cutout rounded-none border-y border-dashed border-[#1a1610]/35 text-xs font-bold transition-all shadow-sm cursor-pointer overflow-hidden"
-                    >
-                      <QrCode size={14} className="text-[#b5382a]" />
-                      <span>{isAr ? "بطاقة المحفظة (QR)" : "Digital Wallet Pass"}</span>
-                    </button>
-
-                    {/* 3. Native Phone Calendar */}
-                    <button
-                      type="button"
-                      onClick={() => downloadIcsFile(issuedTicket)}
-                      className="group relative flex items-center justify-center gap-2 py-2.5 px-3 bg-[#1a1610]/10 hover:bg-[#1a1610]/15 text-[#1a1610] ticket-mask-cutout rounded-none border-y border-dashed border-[#1a1610]/35 text-xs font-bold transition-all shadow-sm cursor-pointer overflow-hidden"
-                    >
-                      <Calendar size={14} />
-                      <span>{isAr ? "إضافة لتقويم الهاتف" : "Add to Calendar"}</span>
-                    </button>
-                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Perforated Tear-Off Stub (4 cols) */}
-            <div className="md:col-span-4 relative bg-[#b5382a] text-[#f4ead2] p-5 sm:p-7 flex flex-col justify-between border-t-2 md:border-t-0 md:border-s-2 border-dashed border-[#0B0C10]/40">
-              {/* Perforation Semi-Circle Notches */}
-              <span className="hidden md:block pointer-events-none absolute -top-4 -start-4 w-8 h-8 rounded-full bg-[#0B0C10] z-20" />
-              <span className="hidden md:block pointer-events-none absolute -bottom-4 -start-4 w-8 h-8 rounded-full bg-[#0B0C10] z-20" />
+            {/* Right Ember Panel: WhatsApp Details Forward */}
+            <div className="md:col-span-4 relative bg-[#b5382a] text-[#f4ead2] p-5 sm:p-7 flex flex-col justify-between border-t-2 md:border-t-0 md:border-s-2 border-dashed border-[#241B13]/40">
+              <span className="hidden md:block pointer-events-none absolute -top-4 -start-4 w-8 h-8 rounded-full bg-[#241B13] z-20" />
+              <span className="hidden md:block pointer-events-none absolute -bottom-4 -start-4 w-8 h-8 rounded-full bg-[#241B13] z-20" />
 
-              <div className="text-center border-2 border-[#f4ead2]/35 p-4 flex flex-col justify-between h-full space-y-4">
-                <div>
-                  <span className="text-[10px] tracking-[0.28em] uppercase font-bold text-[#f4ead2]/80 block mb-1">
-                    ADMIT VIP PASS
-                  </span>
+              <div className="text-center border-2 border-[#f4ead2]/35 p-5 flex flex-col justify-between h-full space-y-5">
+                <div className="space-y-3">
                   <img
                     src="/logo-white.png"
                     alt="ALGHDEER camp"
-                    className="h-5 w-auto object-contain mx-auto mb-2"
+                    className="h-5 w-auto object-contain mx-auto"
                   />
-                  <div className="my-2 py-2 border-y border-[#f4ead2]/25 text-xs space-y-1">
-                    <p className="font-bold truncate">{issuedTicket.name}</p>
-                    <p className="text-[11px] text-[#f4ead2]/80">
-                      {issuedTicket.groupSize} {isAr ? "ضيوف" : "Guests"}
-                    </p>
-                    <p className="font-mono text-xs font-bold text-amber-200">
-                      № {issuedTicket.id}
-                    </p>
-                    <p className="mt-1 inline-block rounded bg-black/30 px-2 py-0.5 text-[10px] font-bold text-amber-200">
-                      {isAr ? "⏳ بانتظار تأكيد الإدارة" : "⏳ Pending Confirmation"}
-                    </p>
+                  <div className="w-12 h-12 rounded-full bg-[#f4ead2]/15 border border-[#f4ead2]/30 mx-auto flex items-center justify-center">
+                    <PhoneCall size={22} className="text-amber-200" />
                   </div>
+                  <p className="text-sm font-black leading-relaxed">
+                    {isAr
+                      ? "سوف يعاود الفريق الاتصال بك قريبًا"
+                      : "Our team will call you back soon"}
+                  </p>
+                  <p className="text-[11px] text-[#f4ead2]/85 leading-relaxed">
+                    {isAr
+                      ? "تقدر كمان ترسل تفاصيل طلبك مباشرة على واتساب الفريق الآن."
+                      : "You can also forward your request details directly to our WhatsApp now."}
+                  </p>
                 </div>
 
-                {/* Barcode Graphic */}
-                <div
-                  aria-hidden
-                  className="my-2 h-9 w-full opacity-90"
-                  style={{
-                    backgroundImage:
-                      "repeating-linear-gradient(90deg, #f4ead2 0px, #f4ead2 2px, transparent 2px, transparent 5px, #f4ead2 5px, #f4ead2 6px, transparent 6px, transparent 9px, #f4ead2 9px, #f4ead2 13px, transparent 13px, transparent 15px)",
-                  }}
-                />
-
-                {/* Confirm via WhatsApp CTA */}
-                <div className="space-y-2 pt-1">
+                <div className="space-y-2.5 pt-1">
                   <a
                     href={directWaUrl}
                     onClick={() => trackContactClick("whatsapp")}
@@ -422,20 +325,29 @@ export default function ContactBookingForm() {
                     rel="noopener noreferrer"
                     className="group relative w-full py-3.5 px-4 ticket-mask-cutout rounded-none bg-[#25D366] hover:bg-[#1faa53] text-black font-black text-xs tracking-wider uppercase transition-all duration-300 shadow-xl flex items-center justify-center gap-2 cursor-pointer overflow-hidden border-y border-dashed border-black/30"
                   >
-                    {/* Continuous Laser Scanner Sweep */}
                     <span className="pointer-events-none absolute top-0 bottom-0 w-8 bg-gradient-to-r from-transparent via-white/80 to-transparent opacity-75 animate-laser-sweep" />
-
                     <MessageCircle size={18} className="fill-black text-transparent shrink-0 relative z-10" />
-                    <span className="relative z-10">{isAr ? "فتح محادثة الواتساب وتأكيد الحجز" : "Confirm via WhatsApp"}</span>
+                    <span className="relative z-10">
+                      {isAr ? "إرسال التفاصيل عبر واتساب" : "Send Details via WhatsApp"}
+                    </span>
                   </a>
 
                   <button
                     type="button"
-                    onClick={() => setIssuedTicket(null)}
-                    className="inline-flex items-center justify-center gap-1.5 w-full py-2 text-[11px] text-[#f4ead2]/80 hover:text-white underline font-bold tracking-wider cursor-pointer"
+                    onClick={() => {
+                      setSubmitted(null);
+                      setName("");
+                      setPhone("");
+                      setEmail("");
+                      setCompany("");
+                      setGroupSize("20");
+                      setPreferredLocal("");
+                      setNotes("");
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 w-full py-2 text-[11px] text-[#f4ead2]/85 hover:text-white underline font-bold tracking-wider cursor-pointer"
                   >
                     <RotateCcw size={12} />
-                    <span>{isAr ? "إصدار تذكرة إضافية" : "Issue Another Ticket"}</span>
+                    <span>{isAr ? "إرسال طلب آخر" : "Send Another Request"}</span>
                   </button>
                 </div>
               </div>
@@ -443,13 +355,13 @@ export default function ContactBookingForm() {
           </div>
         ) : (
           /* ============================================================ */
-          /* TICKET INPUT FORM                                            */
+          /* CORPORATE & GROUP DETAILS SUBMISSION FORM                    */
           /* ============================================================ */
           <form onSubmit={onSubmit} className="grid grid-cols-1 md:grid-cols-12">
-            {/* Main Ticket Area (8 cols) */}
+            {/* Main Form Area (8 cols) */}
             <div className="md:col-span-8 p-5 sm:p-7 md:p-8">
               <div className="border-2 border-[#1a1610]/30 p-4 sm:p-6 relative">
-                {/* Ticket Header Bar */}
+                {/* Header Bar */}
                 <div className="flex items-center justify-between border-b-2 border-[#1a1610]/20 pb-3 mb-5">
                   <div className="flex items-center gap-1.5 text-[#b5382a]">
                     <Star size={14} className="fill-current" />
@@ -458,10 +370,12 @@ export default function ContactBookingForm() {
                   </div>
                   <div className="text-center">
                     <span className="block text-[10px] tracking-[0.22em] uppercase font-bold text-[#b5382a]">
-                      {isAr ? "CORPORATE & GROUPS (MIN 20) • حجوزات الشركات والمجموعات" : "CORPORATE & GROUPS • MIN 20 GUESTS"}
+                      {isAr
+                        ? "CORPORATE & GROUPS (MIN 20) • حجوزات الشركات والمجموعات"
+                        : "CORPORATE & GROUPS • MIN 20 GUESTS"}
                     </span>
-                    <h3 className="text-xl sm:text-2xl font-black tracking-[0.08em] uppercase text-[#1a1610] leading-tight">
-                      {isAr ? "تذكرة حجز الشركات والمجموعات" : "CORPORATE & GROUP TICKET"}
+                    <h3 className="text-xl sm:text-2xl font-black tracking-[0.06em] uppercase text-[#1a1610] leading-tight">
+                      {isAr ? "أرسل تفاصيل مناسبتك" : "SEND YOUR EVENT DETAILS"}
                     </h3>
                   </div>
                   <span dir="ltr" className="text-[11px] font-mono font-bold text-[#1a1610]/60">
@@ -469,7 +383,7 @@ export default function ContactBookingForm() {
                   </span>
                 </div>
 
-                {/* Scope & Confirmation Notice Banner */}
+                {/* Scope Notice Banner */}
                 <div className="mb-5 border border-[#b5382a]/35 bg-[#b5382a]/[0.07] p-3 text-xs leading-relaxed text-[#1a1610]">
                   <p className="font-black text-[#b5382a]">
                     {isAr
@@ -478,16 +392,16 @@ export default function ContactBookingForm() {
                   </p>
                   <p className="mt-1 font-semibold text-[#1a1610]/75">
                     {isAr
-                      ? "تنويه: التذكرة التي تصدر بعد الإرسال تكون مبدئية وتحتاج لتأكيد إدارة المخيم قبل تفعيل الدخول."
-                      : "Note: Issued tickets are provisional and require management confirmation before gate entry is active."}
+                      ? "أرسل تفاصيلك وسوف يعاود فريق مخيم الغدير الاتصال بك لتأكيد الموعد والتجهيزات."
+                      : "Send your details and our team will call you back to confirm the date and arrangements."}
                   </p>
                 </div>
 
                 {/* Form Inputs Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                   <div>
-                    <label className="block text-[10px] font-bold tracking-[0.18em] uppercase text-[#1a1610]/65 mb-1">
-                      {isAr ? "اسم الضيف *" : "Guest Name *"}
+                    <label className="block text-[10px] font-bold tracking-[0.16em] uppercase text-[#1a1610]/65 mb-1">
+                      {isAr ? "اسم المسؤول / الضيف *" : "Contact Name *"}
                     </label>
                     <input
                       required
@@ -498,8 +412,8 @@ export default function ContactBookingForm() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold tracking-[0.18em] uppercase text-[#1a1610]/65 mb-1">
-                      {isAr ? "اسم الشركة / الجهة *" : "Company / Organization"}
+                    <label className="block text-[10px] font-bold tracking-[0.16em] uppercase text-[#1a1610]/65 mb-1">
+                      {isAr ? "اسم الشركة / الجهة" : "Company / Organization"}
                     </label>
                     <input
                       value={company}
@@ -512,10 +426,11 @@ export default function ContactBookingForm() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                   <div>
-                    <label className="block text-[10px] font-bold tracking-[0.18em] uppercase text-[#1a1610]/65 mb-1">
-                      {isAr ? "رقم الجوال / الواتساب (اختياري)" : "Phone / WhatsApp (Optional)"}
+                    <label className="block text-[10px] font-bold tracking-[0.16em] uppercase text-[#1a1610]/65 mb-1">
+                      {isAr ? "رقم الجوال / الواتساب *" : "Phone / WhatsApp *"}
                     </label>
                     <input
+                      required
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
@@ -526,7 +441,9 @@ export default function ContactBookingForm() {
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold tracking-[0.14em] uppercase text-[#1a1610]/70 mb-1">
-                      {isAr ? `${t("groupSizeLabel")} (الحد الأدنى 20 فرد) *` : `${t("groupSizeLabel")} (Min 20) *`}
+                      {isAr
+                        ? `${t("groupSizeLabel")} (الحد الأدنى 20 فرد) *`
+                        : `${t("groupSizeLabel")} (Min 20) *`}
                     </label>
                     <input
                       required
@@ -542,8 +459,8 @@ export default function ContactBookingForm() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                   <div>
-                    <label className="block text-[10px] font-bold tracking-[0.18em] uppercase text-[#1a1610]/65 mb-1">
-                      {t("dateLabel")} *
+                    <label className="block text-[10px] font-bold tracking-[0.14em] uppercase text-[#1a1610]/65 mb-1">
+                      {isAr ? "الموعد التقريبي *" : "Approximate Date & Time *"}
                     </label>
                     <input
                       required
@@ -553,16 +470,21 @@ export default function ContactBookingForm() {
                       onChange={(e) => setPreferredLocal(e.target.value)}
                       className="w-full bg-[#1a1610]/[0.05] border-b-2 border-[#1a1610]/25 focus:border-[#b5382a] px-2 py-1 text-xs sm:text-sm font-bold text-[#1a1610] focus:outline-none transition-colors"
                     />
+                    <span className="mt-1 block text-[10px] font-semibold text-[#1a1610]/55">
+                      {isAr
+                        ? "موعد مبدئي تقريبي قابل للتنسيق مع الفريق"
+                        : "Approximate date — flexible with our team"}
+                    </span>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-bold tracking-[0.18em] uppercase text-[#1a1610]/65 mb-1">
+                    <label className="block text-[10px] font-bold tracking-[0.16em] uppercase text-[#1a1610]/65 mb-1">
                       {isAr ? "البريد الإلكتروني (اختياري)" : "Email (Optional)"}
                     </label>
                     <input
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder={isAr ? "name@email.com" : "name@email.com"}
+                      placeholder="name@email.com"
                       dir="ltr"
                       className="w-full bg-transparent border-b-2 border-[#1a1610]/25 focus:border-[#b5382a] py-1.5 text-sm font-bold text-[#1a1610] placeholder:text-[#1a1610]/30 focus:outline-none transition-colors text-right rtl:text-right ltr:text-left"
                     />
@@ -570,8 +492,8 @@ export default function ContactBookingForm() {
                 </div>
 
                 <div className="mb-2">
-                  <label className="block text-[10px] font-bold tracking-[0.18em] uppercase text-[#1a1610]/65 mb-1">
-                    {isAr ? "ملاحظات خاصة (اختياري)" : "Special Requests (Optional)"}
+                  <label className="block text-[10px] font-bold tracking-[0.16em] uppercase text-[#1a1610]/65 mb-1">
+                    {isAr ? "تفاصيل أو تجهيزات إضافية (اختياري)" : "Special Requests (Optional)"}
                   </label>
                   <input
                     value={notes}
@@ -581,7 +503,7 @@ export default function ContactBookingForm() {
                   />
                 </div>
 
-                {/* Honeypot — invisible to humans, bots fill it and get filtered server-side */}
+                {/* Honeypot */}
                 <input
                   type="text"
                   name="website"
@@ -602,16 +524,15 @@ export default function ContactBookingForm() {
               </div>
             </div>
 
-            {/* Perforated Tear-Off Stub (4 cols) */}
-            <div className="md:col-span-4 relative bg-[#b5382a] text-[#f4ead2] p-5 sm:p-7 flex flex-col justify-between border-t-2 md:border-t-0 md:border-s-2 border-dashed border-[#0B0C10]/40">
-              {/* Perforation Semi-Circle Notches */}
-              <span className="hidden md:block pointer-events-none absolute -top-4 -start-4 w-8 h-8 rounded-full bg-[#0B0C10] z-20" />
-              <span className="hidden md:block pointer-events-none absolute -bottom-4 -start-4 w-8 h-8 rounded-full bg-[#0B0C10] z-20" />
+            {/* Right Ember Stub (4 cols) */}
+            <div className="md:col-span-4 relative bg-[#b5382a] text-[#f4ead2] p-5 sm:p-7 flex flex-col justify-between border-t-2 md:border-t-0 md:border-s-2 border-dashed border-[#241B13]/40">
+              <span className="hidden md:block pointer-events-none absolute -top-4 -start-4 w-8 h-8 rounded-full bg-[#241B13] z-20" />
+              <span className="hidden md:block pointer-events-none absolute -bottom-4 -start-4 w-8 h-8 rounded-full bg-[#241B13] z-20" />
 
               <div className="text-center border-2 border-[#f4ead2]/35 p-4 flex flex-col justify-between h-full">
                 <div>
-                  <span className="text-[10px] tracking-[0.28em] uppercase font-bold text-[#f4ead2]/80 block mb-1">
-                    ADMIT VIP
+                  <span className="text-[10px] tracking-[0.24em] uppercase font-bold text-[#f4ead2]/80 block mb-1">
+                    ALGHDEER INQUIRY
                   </span>
                   <img
                     src="/logo-white.png"
@@ -620,21 +541,24 @@ export default function ContactBookingForm() {
                   />
                   <div className="my-3 py-2 border-y border-[#f4ead2]/25 text-xs space-y-1">
                     <p className="font-bold truncate">
-                      {name ? name : isAr ? "اسم الضيف" : "Guest Name"}
+                      {name ? name : isAr ? "اسم المسؤول" : "Contact Name"}
                     </p>
                     <p className="text-[11px] text-[#f4ead2]/80 truncate">
                       {company ? company : isAr ? "حجز شركات ومجموعات" : "Corporate & Group"}
                     </p>
                     <p className="text-[11px] text-[#f4ead2]/80">
-                      {groupSize ? `${groupSize} ${isAr ? "ضيف (حد أدنى 20)" : "Guests (min 20)"}` : isAr ? "20 ضيف (حد أدنى)" : "20 Guests (min)"}
+                      {groupSize
+                        ? `${groupSize} ${isAr ? "ضيف (حد أدنى 20)" : "Guests (min 20)"}`
+                        : isAr
+                          ? "20 ضيف (حد أدنى)"
+                          : "20 Guests (min)"}
                     </p>
                     <p className="text-[10px] font-bold text-amber-200 pt-1">
-                      {isAr ? "⏳ تحتاج تأكيد الإدارة بعد الإصدار" : "⏳ Requires confirmation"}
+                      {isAr ? "سيتواصل معك الفريق للتأكيد" : "Our team will contact you"}
                     </p>
                   </div>
                 </div>
 
-                {/* Barcode Graphic */}
                 <div
                   aria-hidden
                   className="my-3 h-9 w-full opacity-85"
@@ -647,116 +571,25 @@ export default function ContactBookingForm() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="group relative w-full py-3.5 px-4 ticket-mask-cutout rounded-none bg-[#1a1610] hover:bg-black text-[#f4ead2] font-black text-xs tracking-[0.2em] uppercase transition-all duration-300 disabled:opacity-50 shadow-lg border-y border-dashed border-[#f4ead2]/35 cursor-pointer overflow-hidden flex items-center justify-center gap-2"
+                  className="group relative w-full py-3.5 px-4 ticket-mask-cutout rounded-none bg-[#1a1610] hover:bg-black text-[#f4ead2] font-black text-xs tracking-[0.16em] uppercase transition-all duration-300 disabled:opacity-50 shadow-lg border-y border-dashed border-[#f4ead2]/35 cursor-pointer overflow-hidden flex items-center justify-center gap-2"
                 >
-                  {/* Continuous Laser Scanner Sweep */}
                   <span className="pointer-events-none absolute top-0 bottom-0 w-8 bg-gradient-to-r from-transparent via-[#ffd700] to-transparent opacity-80 animate-laser-sweep" />
-
-                  <span className="relative z-10">{loading ? (isAr ? "جاري إصدار التذكرة..." : "Issuing...") : (isAr ? "إصدار تذكرة الحجز" : "Issue Ticket Now")}</span>
+                  <Send size={14} className="relative z-10 text-[#cba135]" />
+                  <span className="relative z-10">
+                    {loading
+                      ? isAr
+                        ? "جاري إرسال التفاصيل..."
+                        : "Sending Details..."
+                      : isAr
+                        ? "إرسال التفاصيل"
+                        : "Send Details"}
+                  </span>
                 </button>
               </div>
             </div>
           </form>
         )}
       </div>
-
-      {/* ============================================================ */}
-      {/* INTERACTIVE DIGITAL WALLET PASS MODAL (AUTHENTIC WALLET CARD) */}
-      {/* ============================================================ */}
-      {showWalletModal && issuedTicket ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="relative w-full max-w-sm bg-[#0B0C10] border border-[#cba135]/40 rounded-[16px] overflow-hidden shadow-[0_25px_70px_rgba(0,0,0,0.9)] text-white animate-in fade-in zoom-in-95 duration-200">
-            {/* Top Close Button */}
-            <button
-              type="button"
-              onClick={() => setShowWalletModal(false)}
-              className="absolute top-4 end-4 z-20 w-8 h-8 rounded-[8px] bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/70 hover:text-white transition-colors"
-            >
-              <X size={18} />
-            </button>
-
-            {/* Wallet Pass Header */}
-            <div className="p-6 bg-gradient-to-b from-[#1a1610] to-[#0B0C10] border-b border-white/10 text-center">
-              <span className="inline-block text-[10px] font-mono tracking-[0.25em] text-[#cba135] uppercase font-bold mb-1">
-                ALGHDEER DIGITAL PASS
-              </span>
-              <h4 className="text-xl font-black text-white tracking-wide">
-                مخيمات الغدير الشتوية
-              </h4>
-              <div className="flex items-center justify-center gap-2 mt-2">
-                <span className="font-mono text-xs font-bold text-[#cba135] px-2.5 py-0.5 rounded-full bg-[#cba135]/15 border border-[#cba135]/30">
-                  № {issuedTicket.id}
-                </span>
-                <span className="text-[11px] text-amber-300 font-bold flex items-center gap-1">
-                  <ShieldCheck size={13} />
-                  <span>{isAr ? "بانتظار تأكيد الإدارة" : "Pending Confirmation"}</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Pass QR Code Body */}
-            <div className="p-6 text-center space-y-4">
-              <div className="inline-block p-3.5 bg-[#f4ead2] rounded-2xl shadow-inner">
-                {qrImageUrl ? (
-                  <img
-                    src={qrImageUrl}
-                    alt="Alghdeer Pass QR"
-                    className="w-44 h-44 object-contain rounded-lg"
-                  />
-                ) : (
-                  <div className="w-44 h-44 flex items-center justify-center text-[#1a1610] font-mono text-xs">
-                    № {issuedTicket.id}
-                  </div>
-                )}
-                <span className="block text-[10px] font-bold text-[#b5382a] mt-2">
-                  {isAr ? "يُفعّل QR عند البوابة بعد تأكيد الحجز" : "QR ACTIVATES AFTER CONFIRMATION"}
-                </span>
-              </div>
-
-              {/* Guest Details */}
-              <div className="text-xs space-y-1.5 font-sans pt-2 border-t border-white/10 text-start">
-                <div className="flex justify-between">
-                  <span className="text-white/50">{isAr ? "اسم الضيف:" : "Guest:"}</span>
-                  <span className="font-bold text-white">{issuedTicket.name}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-white/50">{isAr ? "الموعد:" : "Date:"}</span>
-                  <span className="font-bold text-[#fae5a5] text-[11px]">{issuedTicket.preferredAt}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-white/50">{isAr ? "عدد الضيوف:" : "Guests:"}</span>
-                  <span className="font-bold text-white">{issuedTicket.groupSize} أشخاص</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-white/50">{isAr ? "بوابة الدخول:" : "Gate:"}</span>
-                  <span className="font-bold text-[#cba135]">VIP MAIN GATE</span>
-                </div>
-              </div>
-
-              {/* Modal Action Buttons */}
-              <div className="space-y-2 pt-2">
-                <button
-                  type="button"
-                  onClick={handleDownloadImage}
-                  className="group relative w-full py-2.5 px-4 ticket-mask-cutout rounded-none bg-[#cba135] hover:bg-[#d4b458] text-black font-black text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer overflow-hidden border-y border-dashed border-black/30"
-                >
-                  <Download size={14} />
-                  <span>{isAr ? "حفظ التذكرة بالصور (PNG)" : "Save to Photos"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => downloadIcsFile(issuedTicket)}
-                  className="group relative w-full py-2 px-4 ticket-mask-cutout rounded-none bg-white/10 hover:bg-white/15 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer overflow-hidden border-y border-dashed border-white/20"
-                >
-                  <Calendar size={14} />
-                  <span>{isAr ? "إضافة لتقويم الهاتف (Calendar)" : "Add to Calendar"}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

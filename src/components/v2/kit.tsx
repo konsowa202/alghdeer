@@ -15,6 +15,30 @@ import { useLanguage } from "@/context/LanguageContext";
 export const P = "/proposal";
 export const EASE = [0.16, 1, 0.3, 1] as const;
 
+/** Smoothly scrolls straight to the booking card (handles mobile viewport shifts & repeated clicks). */
+export function scrollToBookCard(e?: React.MouseEvent<HTMLAnchorElement>) {
+  if (e) e.preventDefault();
+  if (typeof window === "undefined") return;
+  const target =
+    document.getElementById("book-card") || document.getElementById("book");
+  if (!target) return;
+
+  const headerOffset = window.innerWidth >= 1024 ? 88 : 76;
+  const jump = (behavior: ScrollBehavior) => {
+    const rect = target.getBoundingClientRect();
+    const top = Math.max(0, window.scrollY + rect.top - headerOffset);
+    window.scrollTo({ top, behavior });
+  };
+
+  jump("smooth");
+  window.setTimeout(() => {
+    const rect = target.getBoundingClientRect();
+    if (Math.abs(rect.top - headerOffset) > 48) {
+      jump("smooth");
+    }
+  }, 450);
+}
+
 /** Language helpers: `L(ar, en)`, digits in the right script. */
 export function useL() {
   const { lang, setLang } = useLanguage();

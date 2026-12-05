@@ -5,7 +5,7 @@ import Image from "next/image";
 import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { ArrowDown, MessageCircle } from "lucide-react";
 import { trackContactClick } from "@/lib/analytics";
-import { EASE, useL, Video } from "./kit";
+import { EASE, scrollToBookCard, useL, Video } from "./kit";
 
 export const WA = "https://wa.me/966594322226";
 
@@ -54,7 +54,7 @@ export function Nav() {
           >
             {ar ? "EN" : "عربي"}
           </button>
-          <a href="#book" className="v2-btn v2-btn-ink h-10 px-5 text-sm">{L("احجز", "Book")}</a>
+          <a href="#book-card" onClick={scrollToBookCard} className="v2-btn v2-btn-ink h-10 px-5 text-sm">{L("احجز", "Book")}</a>
         </div>
       </div>
     </motion.header>
@@ -100,7 +100,7 @@ export function Hero() {
               )}
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <a href="#book" className="v2-btn v2-btn-ember h-12 px-7 text-base">{L("احجز مناسبتك", "Book your event")}</a>
+              <a href="#book-card" onClick={scrollToBookCard} className="v2-btn v2-btn-ember h-12 px-7 text-base">{L("احجز مناسبتك", "Book your event")}</a>
               <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => trackContactClick("whatsapp")} className="v2-btn v2-btn-ghost h-12 px-5 text-base">
                 <MessageCircle size={18} /> {L("واتساب", "WhatsApp")}
               </a>

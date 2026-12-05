@@ -3,7 +3,7 @@
 import React from "react";
 import Image from "next/image";
 import { motion, useReducedMotion } from "framer-motion";
-import { EASE, Heading, P, Reveal, useL } from "./kit";
+import { EASE, Heading, P, Reveal, scrollToBookCard, useL } from "./kit";
 
 /** Photo prints pinned to the paper: they drop in tilted and settle. */
 export function Prints() {
@@ -67,7 +67,7 @@ export function Occasions() {
         <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {items.map((it, i) => (
             <Reveal key={i} delay={i * 0.08}>
-              <a href="#book" className="v2-occ">
+              <a href="#book-card" onClick={scrollToBookCard} className="v2-occ">
                 <span className="v2-occ-n">{n(i + 1).padStart(2, ar ? "٠" : "0")}</span>
                 <p className="v2-title-sm mt-6">{it.t}</p>
                 <p className="v2-body mt-3">{it.d}</p>

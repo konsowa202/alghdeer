@@ -34,15 +34,17 @@ export function Booking() {
           <Reveal>
             <p className="v2-body v2-body-paper mx-auto mt-5 max-w-2xl">
               {L(
-                "هذا النموذج مخصّص لحجوزات الشركات والمجموعات (الحد الأدنى ٢٠ فردًا)، وتكون التذكرة الصادرة مبدئية بانتظار تأكيد الإدارة. أما الأفراد فيمكنهم التسجيل في الفعاليات المنشورة.",
-                "Dedicated to corporate and group bookings (minimum 20 guests). Every issued ticket requires management confirmation before entry. Individuals can register in our published events.",
+                "هذا النموذج مخصّص لحجوزات الشركات والمجموعات (الحد الأدنى ٢٠ فردًا). أرسل تفاصيل مناسبتك وسوف يعاود فريق الغدير الاتصال بك لتأكيد الحجز، أما الأفراد فيمكنهم التسجيل في الفعاليات المنشورة.",
+                "Dedicated to corporate and group bookings (minimum 20 guests). Send your event details and our team will contact you to confirm. Individuals can register in our published events.",
               )}
             </p>
           </Reveal>
         </div>
-        <Reveal className="mx-auto max-w-5xl">
-          <ContactBookingForm />
-        </Reveal>
+        <div id="book-card" className="mx-auto max-w-5xl scroll-mt-20">
+          <Reveal>
+            <ContactBookingForm />
+          </Reveal>
+        </div>
       </div>
     </section>
   );
