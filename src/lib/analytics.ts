@@ -1,5 +1,7 @@
 "use client";
 
+import posthog from "posthog-js";
+
 const ADS_BOOKING_CONVERSION = "AW-18563757916/uZxsCPq20bUdENzu8ZNF";
 
 type AnalyticsWindow = Window & {
@@ -46,6 +48,10 @@ export function trackBooking({ occasion, guests }: { occasion: string; guests: n
           quantity: guestsClean,
         });
       }
+      posthog.capture("Lead", {
+        occasion: occasionClean || "ALGHDEER Camp Booking",
+        guests: guestsClean,
+      });
     }
   } catch {
     // Analytics must never interrupt a successful booking.
@@ -55,7 +61,9 @@ export function trackBooking({ occasion, guests }: { occasion: string; guests: n
 /** Analytics contact clicks; these are not Google Ads conversions. */
 export function trackContactClick(kind: "whatsapp" | "phone") {
   try {
-    gtag("event", kind === "whatsapp" ? "whatsapp_click" : "phone_click");
+    const eventName = kind === "whatsapp" ? "whatsapp_click" : "phone_click";
+    gtag("event", eventName);
+    posthog.capture(eventName);
   } catch {
     // Tracking must never prevent the contact link from opening.
   }

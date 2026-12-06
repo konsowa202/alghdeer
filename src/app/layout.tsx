@@ -3,6 +3,7 @@ import Script from "next/script";
 import { IBM_Plex_Sans } from "next/font/google";
 import "./globals.css";
 import { LanguageProvider } from "@/context/LanguageContext";
+import PostHogProvider from "@/components/PostHogProvider";
 
 const googleAnalyticsId = "G-9C66382LPP";
 const googleAdsId = "AW-18563757916";
@@ -122,6 +123,7 @@ export default function RootLayout({
             alt=""
           />
         </noscript>
+        <PostHogProvider />
         <LanguageProvider>{children}</LanguageProvider>
       </body>
     </html>
