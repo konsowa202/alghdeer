@@ -771,43 +771,14 @@ export default function QuoteStudio({
           </section>
 
           <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025]">
-            <div className="flex flex-col gap-3 border-b border-white/[0.07] p-4 md:flex-row md:items-center md:justify-between md:p-5">
+            <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] p-4 md:p-5">
               <div>
                 <h2 className="text-sm font-bold text-white">بنود عرض السعر</h2>
                 <p className="mt-1 text-[10px] text-white/30">كل بند قابل للتعديل قبل الاعتماد</p>
               </div>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <select
-                  value={supplierId}
-                  onChange={(event) => setSupplierId(event.target.value)}
-                  className="rounded-xl border border-white/15 bg-[#14151b] px-3 py-2.5 text-xs text-white [color-scheme:dark] outline-none focus:border-[#cba135]/60"
-                >
-                  <option value="" className="bg-[#14151b] text-white/75">
-                    إضافة من تكاليف الموردين…
-                  </option>
-                  {SUPPLIER_COSTS.map((cost) => (
-                    <option key={cost.id} value={cost.id} className="bg-[#14151b] text-white">
-                      {cost.nameAr}
-                      {cost.min === null ? " — بدون سعر" : ` — ${cost.min} إلى ${cost.max}`}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={addSupplierItem}
-                  disabled={!supplierId}
-                  className="rounded-xl border border-[#cba135]/30 px-3 py-2.5 text-xs font-bold text-[#d4b458] disabled:opacity-30"
-                >
-                  إضافة
-                </button>
-                <button
-                  type="button"
-                  onClick={addManualItem}
-                  className="inline-flex items-center justify-center gap-1 rounded-xl border border-white/10 px-3 py-2.5 text-xs font-bold text-white/65 hover:bg-white/5"
-                >
-                  <Plus size={14} /> بند يدوي
-                </button>
-              </div>
+              <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-bold text-white/60">
+                {form.items.length} {form.items.length === 1 ? "بند" : "بنود"}
+              </span>
             </div>
 
             <div className="space-y-3 p-3 md:p-5">
@@ -929,6 +900,42 @@ export default function QuoteStudio({
                   </div>
                 ))
               )}
+            </div>
+
+            <div className="flex flex-col gap-2.5 border-t border-white/[0.07] bg-black/20 p-4 sm:flex-row sm:items-center sm:justify-between md:p-5">
+              <button
+                type="button"
+                onClick={addManualItem}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#cba135]/40 bg-[#cba135]/15 px-4 py-2.5 text-xs font-black text-[#e5c979] hover:bg-[#cba135]/25 transition-colors"
+              >
+                <Plus size={15} /> إضافة بند يدوي
+              </button>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <select
+                  value={supplierId}
+                  onChange={(event) => setSupplierId(event.target.value)}
+                  className="rounded-xl border border-white/15 bg-[#14151b] px-3 py-2.5 text-xs text-white [color-scheme:dark] outline-none focus:border-[#cba135]/60"
+                >
+                  <option value="" className="bg-[#14151b] text-white/75">
+                    إضافة من تكاليف الموردين…
+                  </option>
+                  {SUPPLIER_COSTS.map((cost) => (
+                    <option key={cost.id} value={cost.id} className="bg-[#14151b] text-white">
+                      {cost.nameAr}
+                      {cost.min === null ? " — بدون سعر" : ` — ${cost.min} إلى ${cost.max}`}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={addSupplierItem}
+                  disabled={!supplierId}
+                  className="rounded-xl border border-[#cba135]/30 px-3.5 py-2.5 text-xs font-bold text-[#d4b458] hover:bg-[#cba135]/10 disabled:opacity-30"
+                >
+                  إضافة
+                </button>
+              </div>
             </div>
           </section>
 
