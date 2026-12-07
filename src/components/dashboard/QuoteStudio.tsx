@@ -4,14 +4,19 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   CalendarDays,
   CheckCircle2,
   FileCheck2,
   FileText,
+  GripVertical,
+  Languages,
   Plus,
   Presentation,
   Printer,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   Sparkles,
@@ -100,6 +105,39 @@ function costItem(cost: SupplierCost): InvoiceLineItem {
   };
 }
 
+type AiHistoryTurn = { role: "user" | "assistant"; content: string };
+
+const QUICK_UNIT_AR_TO_EN: Record<string, string> = {
+  "خدمة": "service",
+  "شخص": "person",
+  "أشخاص": "persons",
+  "ضيف": "guest",
+  "ضيوف": "guests",
+  "ساعة": "hour",
+  "ساعات": "hours",
+  "يوم": "day",
+  "أيام": "days",
+  "ليلة": "night",
+  "ليالي": "nights",
+  "عرض": "show",
+  "عروض": "shows",
+  "جولة": "lap",
+  "جولات": "laps",
+  "بوفيه": "buffet",
+  "باقة": "package",
+  "جلسة": "session",
+  "قطعة": "piece",
+  "طاولة": "table",
+  "سيارة": "vehicle",
+  "مجموعة": "group",
+  "وحدة": "unit",
+  "مناسبة": "event",
+};
+
+const QUICK_UNIT_EN_TO_AR: Record<string, string> = Object.fromEntries(
+  Object.entries(QUICK_UNIT_AR_TO_EN).map(([ar, en]) => [en.toLowerCase(), ar])
+);
+
 export default function QuoteStudio({
   initialBookingId = "",
   initialPhone = "",
@@ -116,6 +154,7 @@ export default function QuoteStudio({
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [prompt, setPrompt] = useState("");
   const [aiMessage, setAiMessage] = useState("");
+  const [aiHistory, setAiHistory] = useState<AiHistoryTurn[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
@@ -126,7 +165,13 @@ export default function QuoteStudio({
   const [clientSearch, setClientSearch] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [supplierId, setSupplierId] = useState("");
+  const [translatingKeys, setTranslatingKeys] = useState<Record<string, boolean>>({});
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const dragAllowedIdRef = useRef<string | null>(null);
+  const translateTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const translateControllersRef = useRef<Record<string, AbortController>>({});
 
   const totals = useMemo(() => invoiceTotals(form), [form]);
   const customers = useMemo(
@@ -210,6 +255,123 @@ export default function QuoteStudio({
     };
   }, [initialBookingId, initialPhone, initialInvoiceId]);
 
+  useEffect(() => {
+    const timers = translateTimersRef.current;
+    const controllers = translateControllersRef.current;
+    return () => {
+      Object.values(timers).forEach((t) => clearTimeout(t));
+      Object.values(controllers).forEach((c) => c.abort());
+    };
+  }, []);
+
+  function clearPendingTranslation(key: string) {
+    if (translateTimersRef.current[key]) {
+      clearTimeout(translateTimersRef.current[key]);
+      delete translateTimersRef.current[key];
+    }
+    if (translateControllersRef.current[key]) {
+      translateControllersRef.current[key].abort();
+      delete translateControllersRef.current[key];
+    }
+    setTranslatingKeys((prev) => {
+      if (!prev[key]) return prev;
+      const copy = { ...prev };
+      delete copy[key];
+      return copy;
+    });
+  }
+
+  function scheduleAutoTranslate(
+    itemId: string,
+    sourceKey: "descriptionAr" | "descriptionEn" | "unitAr" | "unitEn",
+    rawText: string
+  ) {
+    const targetKey: "descriptionAr" | "descriptionEn" | "unitAr" | "unitEn" =
+      sourceKey === "descriptionAr"
+        ? "descriptionEn"
+        : sourceKey === "descriptionEn"
+          ? "descriptionAr"
+          : sourceKey === "unitAr"
+            ? "unitEn"
+            : "unitAr";
+    const from: "ar" | "en" =
+      sourceKey === "descriptionAr" || sourceKey === "unitAr" ? "ar" : "en";
+    const kind: "item" | "unit" =
+      sourceKey === "unitAr" || sourceKey === "unitEn" ? "unit" : "item";
+
+    const myTimerKey = `${itemId}:${targetKey}`;
+    const oppositeTimerKey = `${itemId}:${sourceKey}`;
+    // Cancel any pending reverse translation so fields never fight each other
+    clearPendingTranslation(oppositeTimerKey);
+    clearPendingTranslation(myTimerKey);
+
+    const trimmed = rawText.trim();
+    if (!trimmed) {
+      setForm((current) => ({
+        ...current,
+        items: current.items.map((item) =>
+          item.id === itemId ? { ...item, [targetKey]: "" } : item
+        ),
+      }));
+      return;
+    }
+
+    // Zero-latency local translation for common units
+    if (kind === "unit") {
+      const quick =
+        from === "ar"
+          ? QUICK_UNIT_AR_TO_EN[trimmed]
+          : QUICK_UNIT_EN_TO_AR[trimmed.toLowerCase()];
+      if (quick) {
+        setForm((current) => ({
+          ...current,
+          items: current.items.map((item) =>
+            item.id === itemId ? { ...item, [targetKey]: quick } : item
+          ),
+        }));
+        return;
+      }
+    }
+
+    const delayMs = kind === "unit" ? 450 : 650;
+    translateTimersRef.current[myTimerKey] = setTimeout(async () => {
+      delete translateTimersRef.current[myTimerKey];
+      const controller = new AbortController();
+      translateControllersRef.current[myTimerKey] = controller;
+      setTranslatingKeys((prev) => ({ ...prev, [myTimerKey]: true }));
+      try {
+        const res = await fetch("/api/ai/translate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({ text: trimmed, from, kind }),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { translation?: string };
+        const translated = typeof data.translation === "string" ? data.translation.trim() : "";
+        if (!translated) return;
+        setForm((current) => ({
+          ...current,
+          items: current.items.map((item) =>
+            item.id === itemId ? { ...item, [targetKey]: translated } : item
+          ),
+        }));
+      } catch {
+        // Ignore aborted or transient errors silently while typing
+      } finally {
+        if (translateControllersRef.current[myTimerKey] === controller) {
+          delete translateControllersRef.current[myTimerKey];
+        }
+        setTranslatingKeys((prev) => {
+          if (!prev[myTimerKey]) return prev;
+          const copy = { ...prev };
+          delete copy[myTimerKey];
+          return copy;
+        });
+      }
+    }, delayMs);
+  }
+
   function update<K extends keyof InvoiceInput>(key: K, value: InvoiceInput[K]) {
     setForm((current) => ({ ...current, [key]: value }));
     setNotice("");
@@ -230,13 +392,43 @@ export default function QuoteStudio({
       }),
     }));
     setNotice("");
+    if (
+      key === "descriptionAr" ||
+      key === "descriptionEn" ||
+      key === "unitAr" ||
+      key === "unitEn"
+    ) {
+      scheduleAutoTranslate(id, key, String(value ?? ""));
+    }
+  }
+
+  function moveItem(fromIndex: number, toIndex: number) {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= form.items.length ||
+      toIndex >= form.items.length
+    ) {
+      return;
+    }
+    setForm((current) => {
+      const next = [...current.items];
+      const [moved] = next.splice(fromIndex, 1);
+      if (!moved) return current;
+      next.splice(toIndex, 0, moved);
+      return { ...current, items: next };
+    });
+    setNotice("");
   }
 
   function selectInvoice(invoice: InvoiceRecord) {
     setSelectedId(invoice.id);
     setInvoiceNumber(invoice.invoiceNumber);
     setForm(fromInvoice(invoice));
-    setPrompt(invoice.notes);
+    setPrompt("");
+    setAiHistory([]);
+    setAiMessage("");
     setClientSearch("");
     setPickerOpen(false);
     setError("");
@@ -249,6 +441,7 @@ export default function QuoteStudio({
     setInvoiceNumber("");
     setForm(emptyDraft());
     setPrompt("");
+    setAiHistory([]);
     setClientSearch("");
     setPickerOpen(false);
     setError("");
@@ -297,11 +490,23 @@ export default function QuoteStudio({
     );
   }
 
-  async function generateDraft() {
-    if (prompt.trim().length < 3) {
-      setError("اكتب طلب العميل أو الصق رسالته أولًا.");
+  async function generateDraft(forceMode?: "update" | "replace") {
+    const cleanPrompt = prompt.trim();
+    if (cleanPrompt.length < 2) {
+      setError("اكتب طلب العميل أو التعديل المطلوب أولًا.");
       return;
     }
+    const mode: "update" | "replace" =
+      forceMode ?? (form.items.length > 0 ? "update" : "replace");
+
+    if (
+      mode === "replace" &&
+      form.items.length > 0 &&
+      !window.confirm("سيتم استبدال البنود الحالية بمسودة جديدة من الصفر. هل تريد المتابعة؟")
+    ) {
+      return;
+    }
+
     setGenerating(true);
     setError("");
     setAiMessage("");
@@ -310,23 +515,52 @@ export default function QuoteStudio({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt,
+          prompt: cleanPrompt,
+          mode,
+          existingItems: mode === "update" ? form.items : [],
+          history: mode === "update" ? aiHistory.slice(-8) : [],
           context: {
             customerName: form.customerName,
             guestCount: form.guestCount,
             eventAt: form.eventAt,
             company: form.company,
+            notes: form.notes,
           },
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "تعذر توليد المسودة");
-      update(
-        "items",
-        data.items.map((item: InvoiceLineItem) => ({ ...item, id: crypto.randomUUID() }))
+      if (!response.ok) throw new Error(data.error || "تعذر تنفيذ طلب الذكاء الاصطناعي");
+
+      const nextItems = (data.items as InvoiceLineItem[]).map((item) => ({
+        ...item,
+        id: item.id || crypto.randomUUID(),
+      }));
+
+      setForm((current) => ({
+        ...current,
+        items: nextItems,
+        ...(data.updates?.guestCount ? { guestCount: data.updates.guestCount } : {}),
+        ...(typeof data.updates?.discount === "number" ? { discount: data.updates.discount } : {}),
+        ...(typeof data.updates?.notes === "string" ? { notes: data.updates.notes } : {}),
+      }));
+
+      const replyText = [data.summaryAr, data.warningAr].filter(Boolean).join("\n");
+      setAiMessage(replyText);
+      setAiHistory((prev) => [
+        ...(mode === "replace" ? [] : prev.slice(-8)),
+        { role: "user", content: cleanPrompt },
+        {
+          role: "assistant",
+          content: data.summaryAr || `تم تحديث الجدول (${nextItems.length} بنود).`,
+        },
+      ]);
+      // Clear input box after applying an incremental update so user can immediately type the next edit
+      setPrompt("");
+      setNotice(
+        mode === "update"
+          ? "تم تطبيق التعديل على المسودة الحالية بدون تصفير البنود — يمكنك إرسال تعديل آخر مباشرة."
+          : "المسودة جاهزة للمراجعة — يمكنك الآن متابعة التعديل والإضافة في نفس الخانة بدون تصفير."
       );
-      setAiMessage([data.summaryAr, data.warningAr].filter(Boolean).join("\n"));
-      setNotice("المسودة جاهزة للمراجعة — لم يتم حفظ أو اعتماد أي شيء تلقائيًا.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "تعذر توليد المسودة");
     } finally {
@@ -492,43 +726,118 @@ export default function QuoteStudio({
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-5">
           <section className="rounded-2xl border border-[#cba135]/20 bg-[linear-gradient(135deg,rgba(203,161,53,0.09),rgba(255,255,255,0.025))] p-4 md:p-5">
-            <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Sparkles size={18} className="text-[#d4b458]" />
-                <h2 className="text-sm font-bold text-white">حلّل رسالة العميل</h2>
+                <h2 className="text-sm font-bold text-white">
+                  {form.items.length > 0
+                    ? "مساعد التسعير الذكي — متابعة وتعديل مباشر"
+                    : "حلّل رسالة العميل"}
+                </h2>
               </div>
-              <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] text-white/35">
-                لا يحفظ تلقائيًا
-              </span>
+              <div className="flex items-center gap-2">
+                {form.items.length > 0 ? (
+                  <span className="rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                    وضع التحديث المستمر (يحفظ الـ {form.items.length} بنود الحالية)
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] text-white/35">
+                    لا يحفظ تلقائيًا
+                  </span>
+                )}
+              </div>
             </div>
             <textarea
               value={prompt}
               onChange={(event) => setPrompt(event.target.value)}
-              rows={4}
+              onKeyDown={(event) => {
+                if ((event.ctrlKey || event.metaKey) && event.key === "Enter" && !generating) {
+                  event.preventDefault();
+                  void generateDraft();
+                }
+              }}
+              rows={3}
               maxLength={12000}
-              placeholder="مثال: عميل عايز حجز لـ 200 شخص، بوفيه عشاء ودي جي وسماعات وإضاءات… أو الصق رسالة واتساب هنا"
+              placeholder={
+                form.items.length > 0
+                  ? 'اكتب أي إضافة أو تعديل وسيطبّقه مباشرة بدون تصفير… مثال: "ضيف البند 12 عروض نار بـ 3000" أو "عدّل البند 3 خليه السناكات المالحة والحلوة" أو "احذف البند 5"'
+                  : "مثال: عميل عايز حجز لـ 200 شخص، بوفيه عشاء ودي جي وسماعات وإضاءات… أو الصق رسالة واتساب هنا"
+              }
               className={`${inputClass} resize-y leading-7`}
             />
-            <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-[10px] leading-5 text-white/30">{SUPPLIER_COSTS_NOTE}</p>
-              <button
-                type="button"
-                disabled={generating}
-                onClick={generateDraft}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#cba135] px-5 py-3 text-xs font-black text-black hover:bg-[#d4b458] disabled:opacity-50"
-              >
-                {generating ? (
-                  <RefreshCw size={16} className="animate-spin" />
-                ) : (
-                  <Sparkles size={16} />
-                )}
-                {generating ? "جاري تجهيز المسودة…" : "توليد جدول مسودة"}
-              </button>
+            <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-[10px] leading-5 text-white/35">
+                {form.items.length > 0
+                  ? "الذكاء الاصطناعي يحتفظ بجميع البنود الحالية ويطبّق تعديلاتك أو إضافاتك عليها مباشرة (Ctrl+Enter للإرسال)."
+                  : SUPPLIER_COSTS_NOTE}
+              </p>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {form.items.length > 0 ? (
+                  <button
+                    type="button"
+                    disabled={generating}
+                    onClick={() => void generateDraft("replace")}
+                    title="مسح البنود الحالية وتوليد مسودة جديدة من الرسالة"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-3 text-[11px] font-bold text-white/65 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                  >
+                    <RotateCcw size={13} />
+                    من الصفر
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={generating}
+                  onClick={() => void generateDraft()}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#cba135] px-5 py-3 text-xs font-black text-black hover:bg-[#d4b458] disabled:opacity-50"
+                >
+                  {generating ? (
+                    <RefreshCw size={16} className="animate-spin" />
+                  ) : (
+                    <Sparkles size={16} />
+                  )}
+                  {generating
+                    ? "جاري التطبيق…"
+                    : form.items.length > 0
+                      ? "تطبيق على المسودة الحالية"
+                      : "توليد جدول مسودة"}
+                </button>
+              </div>
             </div>
             {aiMessage ? (
-              <p className="mt-3 whitespace-pre-wrap rounded-xl border border-sky-400/15 bg-sky-400/[0.06] p-3 text-xs leading-6 text-sky-100/70">
+              <p className="mt-3 whitespace-pre-wrap rounded-xl border border-sky-400/15 bg-sky-400/[0.06] p-3 text-xs leading-6 text-sky-100/80">
                 {aiMessage}
               </p>
+            ) : null}
+            {aiHistory.length > 0 ? (
+              <div className="mt-3 space-y-1.5 rounded-xl border border-white/[0.06] bg-black/25 p-3">
+                <div className="flex items-center justify-between text-[10px] text-white/40">
+                  <span className="font-bold">سجل التعديلات الذكية في هذه الجلسة</span>
+                  <button
+                    type="button"
+                    onClick={() => setAiHistory([])}
+                    className="hover:text-white/75"
+                  >
+                    مسح السجل
+                  </button>
+                </div>
+                <div className="max-h-28 space-y-1 overflow-y-auto text-[11px]">
+                  {aiHistory.slice(-6).map((turn, idx) => (
+                    <p
+                      key={idx}
+                      className={
+                        turn.role === "user"
+                          ? "text-[#e5c979]/90"
+                          : "text-white/60 pr-2 border-r-2 border-sky-400/30"
+                      }
+                    >
+                      <span className="font-bold">
+                        {turn.role === "user" ? "طلبك: " : "تم: "}
+                      </span>
+                      {turn.content}
+                    </p>
+                  ))}
+                </div>
+              </div>
             ) : null}
           </section>
 
@@ -774,7 +1083,9 @@ export default function QuoteStudio({
             <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] p-4 md:p-5">
               <div>
                 <h2 className="text-sm font-bold text-white">بنود عرض السعر</h2>
-                <p className="mt-1 text-[10px] text-white/30">كل بند قابل للتعديل قبل الاعتماد</p>
+                <p className="mt-1 text-[10px] text-white/35">
+                  اسحب أي بند لترتيبه أو استخدم الأسهم — وتُترجم اللغة الأخرى تلقائيًا فور التعديل
+                </p>
               </div>
               <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-bold text-white/60">
                 {form.items.length} {form.items.length === 1 ? "بند" : "بنود"}
@@ -786,119 +1097,245 @@ export default function QuoteStudio({
                 <div className="rounded-xl border border-dashed border-white/10 px-4 py-12 text-center">
                   <FileText size={28} className="mx-auto mb-3 text-white/15" />
                   <p className="text-sm text-white/35">
-                    ولّد مسودة بالذكاء الاصطناعي أو أضف بندًا يدويًا
+                    ولّد مسودة بالذكاء الاصطناعي أو أضف بندًا يدويًا من الأسفل
                   </p>
                 </div>
               ) : (
-                form.items.map((item, index) => (
-                  <div
-                    key={item.id}
-                    className={`rounded-xl border p-3 ${
-                      item.needsReview
-                        ? "border-amber-400/25 bg-amber-400/[0.035]"
-                        : "border-white/[0.07] bg-black/15"
-                    }`}
-                  >
-                    <div className="mb-3 flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-white/35">
-                        بند {index + 1}
-                        {item.needsReview ? (
-                          <span className="mr-2 text-amber-300">• يحتاج مراجعة السعر</span>
-                        ) : null}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="حذف البند"
-                        onClick={() =>
-                          update(
-                            "items",
-                            form.items.filter((row) => row.id !== item.id)
-                          )
+                form.items.map((item, index) => {
+                  const isDragging = dragIndex === index;
+                  const isDropTarget =
+                    dragOverIndex === index && dragIndex !== null && dragIndex !== index;
+                  const trAr = Boolean(translatingKeys[`${item.id}:descriptionAr`]);
+                  const trEn = Boolean(translatingKeys[`${item.id}:descriptionEn`]);
+                  const trUnitAr = Boolean(translatingKeys[`${item.id}:unitAr`]);
+                  const trUnitEn = Boolean(translatingKeys[`${item.id}:unitEn`]);
+
+                  return (
+                    <div
+                      key={item.id}
+                      draggable
+                      onDragStart={(event) => {
+                        if (dragAllowedIdRef.current !== item.id) {
+                          event.preventDefault();
+                          return;
                         }
-                        className="text-white/25 hover:text-red-300"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                        setDragIndex(index);
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/plain", String(index));
+                      }}
+                      onDragOver={(event) => {
+                        if (dragIndex === null) return;
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = "move";
+                        if (dragOverIndex !== index) setDragOverIndex(index);
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        if (dragIndex !== null && dragIndex !== index) {
+                          moveItem(dragIndex, index);
+                        }
+                        setDragIndex(null);
+                        setDragOverIndex(null);
+                        dragAllowedIdRef.current = null;
+                      }}
+                      onDragEnd={() => {
+                        setDragIndex(null);
+                        setDragOverIndex(null);
+                        dragAllowedIdRef.current = null;
+                      }}
+                      className={`rounded-xl border p-3 transition-all ${
+                        isDropTarget
+                          ? "border-[#cba135] bg-[#cba135]/[0.1] ring-2 ring-[#cba135]/30"
+                          : isDragging
+                            ? "opacity-50 border-[#cba135]/50 bg-black/30"
+                            : item.needsReview
+                              ? "border-amber-400/25 bg-amber-400/[0.035]"
+                              : "border-white/[0.07] bg-black/15"
+                      }`}
+                    >
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            title="اسحب لتحريك البند وترتيبه"
+                            onMouseDown={() => {
+                              dragAllowedIdRef.current = item.id;
+                            }}
+                            onMouseUp={() => {
+                              dragAllowedIdRef.current = null;
+                            }}
+                            className="inline-flex cursor-grab items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] p-1.5 text-white/45 hover:border-[#cba135]/40 hover:text-[#e5c979] active:cursor-grabbing"
+                          >
+                            <GripVertical size={14} />
+                          </span>
+
+                          <div className="inline-flex items-center gap-0.5 rounded-lg border border-white/10 bg-white/[0.03] p-0.5">
+                            <button
+                              type="button"
+                              aria-label="رفع البند للأعلى"
+                              title="رفع للأعلى"
+                              disabled={index === 0}
+                              onClick={() => moveItem(index, index - 1)}
+                              className="rounded p-1 text-white/50 hover:bg-white/10 hover:text-[#e5c979] disabled:opacity-20"
+                            >
+                              <ArrowUp size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="تنزيل البند للأسفل"
+                              title="تنزيل للأسفل"
+                              disabled={index === form.items.length - 1}
+                              onClick={() => moveItem(index, index + 1)}
+                              className="rounded p-1 text-white/50 hover:bg-white/10 hover:text-[#e5c979] disabled:opacity-20"
+                            >
+                              <ArrowDown size={13} />
+                            </button>
+                          </div>
+
+                          <span className="mr-1 text-[11px] font-bold text-white/55">
+                            بند {index + 1}
+                            {item.needsReview ? (
+                              <span className="mr-2 text-amber-300">• يحتاج مراجعة السعر</span>
+                            ) : null}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            title="ترجمة فورية للغة الأخرى"
+                            onClick={() => {
+                              if (item.descriptionAr.trim()) {
+                                scheduleAutoTranslate(item.id, "descriptionAr", item.descriptionAr);
+                              } else if (item.descriptionEn.trim()) {
+                                scheduleAutoTranslate(item.id, "descriptionEn", item.descriptionEn);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] font-bold text-white/55 hover:border-[#cba135]/40 hover:text-[#e5c979]"
+                          >
+                            <Languages size={12} />
+                            ترجمة
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="حذف البند"
+                            onClick={() =>
+                              update(
+                                "items",
+                                form.items.filter((row) => row.id !== item.id)
+                              )
+                            }
+                            className="rounded-lg p-1 text-white/30 hover:bg-red-500/10 hover:text-red-300"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </div>
+                      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-12">
+                        <label className="xl:col-span-3">
+                          <span className={`${labelClass} flex items-center justify-between gap-2`}>
+                            <span>البند بالعربية</span>
+                            {trAr ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] text-[#e5c979]">
+                                <RefreshCw size={10} className="animate-spin" /> يترجم…
+                              </span>
+                            ) : null}
+                          </span>
+                          <input
+                            value={item.descriptionAr}
+                            onChange={(event) =>
+                              updateItem(item.id, "descriptionAr", event.target.value)
+                            }
+                            placeholder="اكتب البند بالعربية…"
+                            className={`${inputClass} py-2.5`}
+                          />
+                        </label>
+                        <label className="xl:col-span-3">
+                          <span className={`${labelClass} flex items-center justify-between gap-2`}>
+                            <span>Item in English</span>
+                            {trEn ? (
+                              <span className="inline-flex items-center gap-1 text-[10px] text-[#e5c979]">
+                                <RefreshCw size={10} className="animate-spin" /> Translating…
+                              </span>
+                            ) : null}
+                          </span>
+                          <input
+                            dir="ltr"
+                            value={item.descriptionEn}
+                            onChange={(event) =>
+                              updateItem(item.id, "descriptionEn", event.target.value)
+                            }
+                            placeholder="Auto-translated or type in English…"
+                            className={`${inputClass} py-2.5`}
+                          />
+                        </label>
+                        <label className="xl:col-span-1">
+                          <span className={labelClass}>العدد</span>
+                          <input
+                            type="number"
+                            min={0.01}
+                            step={0.01}
+                            value={item.quantity}
+                            onChange={(event) =>
+                              updateItem(item.id, "quantity", Number(event.target.value))
+                            }
+                            className={`${inputClass} py-2.5`}
+                          />
+                        </label>
+                        <label className="xl:col-span-2">
+                          <span className={`${labelClass} flex items-center justify-between gap-1`}>
+                            <span>الوحدة</span>
+                            {trUnitAr ? (
+                              <RefreshCw size={10} className="animate-spin text-[#e5c979]" />
+                            ) : null}
+                          </span>
+                          <input
+                            value={item.unitAr}
+                            onChange={(event) => updateItem(item.id, "unitAr", event.target.value)}
+                            className={`${inputClass} py-2.5`}
+                          />
+                        </label>
+                        <label className="xl:col-span-1">
+                          <span className={`${labelClass} flex items-center justify-between gap-1`}>
+                            <span>Unit</span>
+                            {trUnitEn ? (
+                              <RefreshCw size={10} className="animate-spin text-[#e5c979]" />
+                            ) : null}
+                          </span>
+                          <input
+                            dir="ltr"
+                            value={item.unitEn}
+                            onChange={(event) => updateItem(item.id, "unitEn", event.target.value)}
+                            className={`${inputClass} py-2.5`}
+                          />
+                        </label>
+                        <label className="xl:col-span-2">
+                          <span className={labelClass}>سعر الوحدة (ر.س)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            step={0.01}
+                            value={item.unitPrice}
+                            onChange={(event) =>
+                              updateItem(item.id, "unitPrice", Number(event.target.value))
+                            }
+                            className={`${inputClass} py-2.5 font-bold text-[#e5c979]`}
+                          />
+                        </label>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between text-[10px] text-white/30">
+                        <span>
+                          تكلفة المورد:{" "}
+                          {item.costMin || item.costMax
+                            ? `${item.costMin ?? 0} — ${item.costMax ?? 0} ر.س`
+                            : "غير مسجلة"}
+                        </span>
+                        <span className="font-bold text-white/55">
+                          الإجمالي: {formatSar(item.quantity * item.unitPrice)} ر.س
+                        </span>
+                      </div>
                     </div>
-                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-12">
-                      <label className="xl:col-span-3">
-                        <span className={labelClass}>البند بالعربية</span>
-                        <input
-                          value={item.descriptionAr}
-                          onChange={(event) =>
-                            updateItem(item.id, "descriptionAr", event.target.value)
-                          }
-                          className={`${inputClass} py-2.5`}
-                        />
-                      </label>
-                      <label className="xl:col-span-3">
-                        <span className={labelClass}>Item in English</span>
-                        <input
-                          dir="ltr"
-                          value={item.descriptionEn}
-                          onChange={(event) =>
-                            updateItem(item.id, "descriptionEn", event.target.value)
-                          }
-                          className={`${inputClass} py-2.5`}
-                        />
-                      </label>
-                      <label className="xl:col-span-1">
-                        <span className={labelClass}>العدد</span>
-                        <input
-                          type="number"
-                          min={0.01}
-                          step={0.01}
-                          value={item.quantity}
-                          onChange={(event) =>
-                            updateItem(item.id, "quantity", Number(event.target.value))
-                          }
-                          className={`${inputClass} py-2.5`}
-                        />
-                      </label>
-                      <label className="xl:col-span-2">
-                        <span className={labelClass}>الوحدة</span>
-                        <input
-                          value={item.unitAr}
-                          onChange={(event) => updateItem(item.id, "unitAr", event.target.value)}
-                          className={`${inputClass} py-2.5`}
-                        />
-                      </label>
-                      <label className="xl:col-span-1">
-                        <span className={labelClass}>Unit</span>
-                        <input
-                          dir="ltr"
-                          value={item.unitEn}
-                          onChange={(event) => updateItem(item.id, "unitEn", event.target.value)}
-                          className={`${inputClass} py-2.5`}
-                        />
-                      </label>
-                      <label className="xl:col-span-2">
-                        <span className={labelClass}>سعر الوحدة (ر.س)</span>
-                        <input
-                          type="number"
-                          min={0}
-                          step={0.01}
-                          value={item.unitPrice}
-                          onChange={(event) =>
-                            updateItem(item.id, "unitPrice", Number(event.target.value))
-                          }
-                          className={`${inputClass} py-2.5 font-bold text-[#e5c979]`}
-                        />
-                      </label>
-                    </div>
-                    <div className="mt-2 flex items-center justify-between text-[10px] text-white/30">
-                      <span>
-                        تكلفة المورد:{" "}
-                        {item.costMin || item.costMax
-                          ? `${item.costMin ?? 0} — ${item.costMax ?? 0} ر.س`
-                          : "غير مسجلة"}
-                      </span>
-                      <span className="font-bold text-white/55">
-                        الإجمالي: {formatSar(item.quantity * item.unitPrice)} ر.س
-                      </span>
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
 
