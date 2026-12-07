@@ -4,7 +4,8 @@ import { isSameOriginRequest } from "@/lib/request-guard";
 import { rateLimit } from "@/lib/rate-limit";
 import { normalizeLineItems } from "@/lib/invoice-pricing";
 import type { InvoiceLineItem } from "@/lib/invoices-types";
-import { SUPPLIER_COSTS, SUPPLIER_COSTS_NOTE } from "@/data/supplier-costs";
+import { SUPPLIER_COSTS_NOTE } from "@/data/supplier-costs";
+import { getPriceCatalog } from "@/lib/price-catalog-store";
 
 function extractJson(content: string) {
   const cleaned = content.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -64,6 +65,7 @@ export async function POST(req: Request) {
       : [];
     const history = sanitizeHistory(body.history);
     const mode = body.mode === "replace" || existingItems.length === 0 ? "replace" : "update";
+    const liveCatalog = await getPriceCatalog(staff.accessToken);
 
     const numberedExisting = existingItems.map((item, idx) => ({
       itemNumber: idx + 1,
@@ -88,11 +90,14 @@ Return ONLY one JSON object with keys:
 
 Pricing & Bilingual Rules:
 - EVERY item must have BOTH natural Arabic (descriptionAr, unitAr) AND accurate English (descriptionEn, unitEn). Whenever an Arabic or English description is edited, keep the other language accurately translated and synced.
-- Use the supplied supplier costs as baseline when matching catalogue items (choose a baseline unitPrice within costMin..costMax and needsReview=false), UNLESS the user explicitly specifies a price (always honor the user's explicit price!).
-- Never invent prices for unknown custom items: set unitPrice=0, costMin=0, costMax=0, needsReview=true.
-- Buffet for 200 and Wrangler three laps are total service prices, not per-person prices.
+- Use the live Price Catalog below as the authoritative source of items and prices:
+  * If a matching catalog item has sellingPrice > 0, use sellingPrice as unitPrice (and set costMin = min ?? 0, costMax = max ?? 0, needsReview = false), UNLESS the user explicitly specifies another price.
+  * Else if the matching item has supplier min/max > 0, choose a baseline unitPrice within min..max (or average) and set needsReview = false.
+  * If min/max/sellingPrice are all null/0 or the item is unknown, set unitPrice=0, costMin=0, costMax=0, needsReview=true — never invent prices.
+- Always honor any explicit price the user mentions in their prompt.
+- Buffet for 200 and Wrangler three laps are total service prices, not per-person prices unless specified otherwise in the catalog note.
 - Do not add commission, profit, discount, or VAT as line items; the admin controls those separately.
-- Supplier costs JSON: ${JSON.stringify(SUPPLIER_COSTS)}. ${SUPPLIER_COSTS_NOTE}`;
+- Live Price Catalog JSON: ${JSON.stringify(liveCatalog)}. ${SUPPLIER_COSTS_NOTE}`;
 
     const modeRules =
       mode === "update"

@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   QrCode,
   ShieldCheck,
+  Tags,
   UsersRound,
 } from "lucide-react";
 import StaffLogoutButton from "./StaffLogoutButton";
@@ -45,6 +46,13 @@ const NAV_ITEMS = [
     mobileLabel: "الفواتير",
     description: "التسعير الذكي واعتماد عروض الأسعار",
     icon: FileText,
+  },
+  {
+    href: "/dashboard/prices",
+    label: "قائمة الأسعار",
+    mobileLabel: "الأسعار",
+    description: "إدارة بنود وأسعار الموردين والمبيع المرتبطة بالذكاء الاصطناعي",
+    icon: Tags,
   },
   {
     href: "/dashboard/customers",

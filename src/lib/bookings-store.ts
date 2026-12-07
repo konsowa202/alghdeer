@@ -202,7 +202,7 @@ export async function listBookings(
   const rows = (await response.json()) as DatabaseBooking[];
   return rows
     .filter((row) => {
-      if (row.id.startsWith("EVTCFG-")) return false;
+      if (row.id.startsWith("EVTCFG-") || row.id.startsWith("PRICECFG-")) return false;
       const draft = isDraftArchived(row.history);
       if (options?.draftsOnly) return draft;
       if (draft) return false;

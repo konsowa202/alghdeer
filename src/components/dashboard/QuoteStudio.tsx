@@ -8,6 +8,7 @@ import {
   ArrowUp,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   FileCheck2,
   FileText,
   GripVertical,
@@ -20,6 +21,7 @@ import {
   Save,
   Search,
   Sparkles,
+  Tags,
   Trash2,
   UserRound,
   UsersRound,
@@ -39,7 +41,8 @@ import { INVOICE_STATUS_LABELS } from "@/lib/invoices-types";
 import { formatSar, invoiceTotals } from "@/lib/invoice-pricing";
 import { buildCustomerProfiles, normalizePhone, type CustomerProfile } from "@/lib/customers";
 import { matchesNormalizedQuery } from "@/lib/search-normalize";
-import { SUPPLIER_COSTS, SUPPLIER_COSTS_NOTE, type SupplierCost } from "@/data/supplier-costs";
+import { SUPPLIER_COSTS_NOTE } from "@/data/supplier-costs";
+import { defaultPriceCatalog, type PriceCatalogItem } from "@/lib/price-catalog-store";
 import { guestTotal, type GuestBreakdown } from "@/lib/guests";
 import { formatDateTime, isoToRiyadhLocal, riyadhLocalToIso } from "@/lib/format-date";
 import DateTimeField from "./DateTimeField";
@@ -89,8 +92,18 @@ function fromInvoice(invoice: InvoiceRecord): InvoiceInput {
   };
 }
 
-function costItem(cost: SupplierCost): InvoiceLineItem {
-  const known = cost.min !== null && cost.max !== null;
+function catalogBaselinePrice(cost: PriceCatalogItem): number {
+  if (cost.sellingPrice !== null && cost.sellingPrice > 0) return cost.sellingPrice;
+  if (cost.min !== null && cost.max !== null && (cost.min > 0 || cost.max > 0)) {
+    return Math.round(((cost.min + cost.max) / 2) * 100) / 100;
+  }
+  if (cost.min !== null && cost.min > 0) return cost.min;
+  if (cost.max !== null && cost.max > 0) return cost.max;
+  return 0;
+}
+
+function costItem(cost: PriceCatalogItem): InvoiceLineItem {
+  const baseline = catalogBaselinePrice(cost);
   return {
     id: crypto.randomUUID(),
     descriptionAr: cost.nameAr,
@@ -98,10 +111,10 @@ function costItem(cost: SupplierCost): InvoiceLineItem {
     quantity: cost.quantity,
     unitAr: cost.unitAr,
     unitEn: cost.unitEn,
-    unitPrice: known ? ((cost.min ?? 0) + (cost.max ?? 0)) / 2 : 0,
+    unitPrice: baseline,
     costMin: cost.min ?? 0,
     costMax: cost.max ?? 0,
-    needsReview: !known,
+    needsReview: baseline <= 0,
   };
 }
 
@@ -165,6 +178,8 @@ export default function QuoteStudio({
   const [clientSearch, setClientSearch] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [supplierId, setSupplierId] = useState("");
+  const [priceCatalog, setPriceCatalog] = useState<PriceCatalogItem[]>(defaultPriceCatalog);
+  const [openCatalogItemId, setOpenCatalogItemId] = useState<string | null>(null);
   const [translatingKeys, setTranslatingKeys] = useState<Record<string, boolean>>({});
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -181,8 +196,12 @@ export default function QuoteStudio({
 
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
-      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) {
+      const target = event.target as HTMLElement | null;
+      if (pickerRef.current && target && !pickerRef.current.contains(target)) {
         setPickerOpen(false);
+      }
+      if (!target?.closest("[data-catalog-combo]")) {
+        setOpenCatalogItemId(null);
       }
     }
     document.addEventListener("mousedown", handleOutsideClick);
@@ -202,11 +221,19 @@ export default function QuoteStudio({
         if (!res.ok) throw new Error(data.error || "تعذر تحميل الحجوزات");
         return data.bookings as BookingRecord[];
       }),
+      fetch("/api/prices", { cache: "no-store" })
+        .then(async (res) => {
+          if (!res.ok) return null;
+          const data = (await res.json()) as { items?: PriceCatalogItem[] };
+          return Array.isArray(data.items) && data.items.length > 0 ? data.items : null;
+        })
+        .catch(() => null),
     ])
-      .then(([invoiceRows, bookingRows]) => {
+      .then(([invoiceRows, bookingRows, catalogRows]) => {
         if (!active) return;
         setInvoices(invoiceRows);
         setBookings(bookingRows);
+        if (catalogRows) setPriceCatalog(catalogRows);
         const booking = bookingRows.find((row) => row.id === initialBookingId);
         const existingInvoice = invoiceRows.find((row) => row.id === initialInvoiceId);
         if (existingInvoice) {
@@ -569,17 +596,47 @@ export default function QuoteStudio({
   }
 
   function addSupplierItem() {
-    const cost = SUPPLIER_COSTS.find((item) => item.id === supplierId);
+    const cost = priceCatalog.find((item) => item.id === supplierId);
     if (!cost) return;
     update("items", [...form.items, costItem(cost)]);
     setSupplierId("");
   }
 
+  function applyCatalogOption(itemId: string, option: PriceCatalogItem) {
+    // Cancel any pending auto-translation because both Arabic and English come straight from the catalog
+    clearPendingTranslation(`${itemId}:descriptionAr`);
+    clearPendingTranslation(`${itemId}:descriptionEn`);
+    clearPendingTranslation(`${itemId}:unitAr`);
+    clearPendingTranslation(`${itemId}:unitEn`);
+
+    const baseline = catalogBaselinePrice(option);
+    setForm((current) => ({
+      ...current,
+      items: current.items.map((row) => {
+        if (row.id !== itemId) return row;
+        return {
+          ...row,
+          descriptionAr: option.nameAr,
+          descriptionEn: option.nameEn,
+          unitAr: option.unitAr,
+          unitEn: option.unitEn,
+          costMin: option.min ?? 0,
+          costMax: option.max ?? 0,
+          unitPrice: baseline,
+          needsReview: baseline <= 0,
+        };
+      }),
+    }));
+    setOpenCatalogItemId(null);
+    setNotice("");
+  }
+
   function addManualItem() {
+    const newId = crypto.randomUUID();
     update("items", [
       ...form.items,
       {
-        id: crypto.randomUUID(),
+        id: newId,
         descriptionAr: "",
         descriptionEn: "",
         quantity: 1,
@@ -591,6 +648,7 @@ export default function QuoteStudio({
         needsReview: true,
       },
     ]);
+    setOpenCatalogItemId(newId);
   }
 
   async function save(status: InvoiceStatus) {
@@ -1079,17 +1137,26 @@ export default function QuoteStudio({
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.025]">
-            <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] p-4 md:p-5">
+          <section className="overflow-visible rounded-2xl border border-white/[0.08] bg-white/[0.025]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] p-4 md:p-5">
               <div>
                 <h2 className="text-sm font-bold text-white">بنود عرض السعر</h2>
                 <p className="mt-1 text-[10px] text-white/35">
-                  اسحب أي بند لترتيبه أو استخدم الأسهم — وتُترجم اللغة الأخرى تلقائيًا فور التعديل
+                  اضغط خانة «البند بالعربية» لاختيار بند من قائمة الأسعار تلقائيًا (مثل الإكسل) أو اكتب أي بند ليُترجم تلقائيًا — واسحب البنود لترتيبها
                 </p>
               </div>
-              <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-bold text-white/60">
-                {form.items.length} {form.items.length === 1 ? "بند" : "بنود"}
-              </span>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/dashboard/prices"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#cba135]/30 bg-[#cba135]/10 px-3 py-1 text-[10px] font-bold text-[#e5c979] hover:bg-[#cba135]/20"
+                >
+                  <Tags size={11} />
+                  قائمة الأسعار ({priceCatalog.length})
+                </Link>
+                <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-bold text-white/60">
+                  {form.items.length} {form.items.length === 1 ? "بند" : "بنود"}
+                </span>
+              </div>
             </div>
 
             <div className="space-y-3 p-3 md:p-5">
@@ -1231,24 +1298,126 @@ export default function QuoteStudio({
                         </div>
                       </div>
                       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-12">
-                        <label className="xl:col-span-3">
-                          <span className={`${labelClass} flex items-center justify-between gap-2`}>
-                            <span>البند بالعربية</span>
-                            {trAr ? (
-                              <span className="inline-flex items-center gap-1 text-[10px] text-[#e5c979]">
-                                <RefreshCw size={10} className="animate-spin" /> يترجم…
-                              </span>
-                            ) : null}
-                          </span>
-                          <input
-                            value={item.descriptionAr}
-                            onChange={(event) =>
-                              updateItem(item.id, "descriptionAr", event.target.value)
-                            }
-                            placeholder="اكتب البند بالعربية…"
-                            className={`${inputClass} py-2.5`}
-                          />
-                        </label>
+                        <div className="relative xl:col-span-3" data-catalog-combo>
+                          <label className="block">
+                            <span className={`${labelClass} flex items-center justify-between gap-2`}>
+                              <span>البند بالعربية</span>
+                              {trAr ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-[#e5c979]">
+                                  <RefreshCw size={10} className="animate-spin" /> يترجم…
+                                </span>
+                              ) : (
+                                <span className="text-[9px] text-white/30">اختر أو اكتب</span>
+                              )}
+                            </span>
+                            <div className="relative">
+                              <input
+                                value={item.descriptionAr}
+                                onFocus={() => setOpenCatalogItemId(item.id)}
+                                onChange={(event) => {
+                                  setOpenCatalogItemId(item.id);
+                                  updateItem(item.id, "descriptionAr", event.target.value);
+                                }}
+                                placeholder="اضغط لاختيار بند أو اكتب…"
+                                className={`${inputClass} py-2.5 pl-9`}
+                              />
+                              <button
+                                type="button"
+                                tabIndex={-1}
+                                aria-label="عرض قائمة البنود"
+                                onClick={() =>
+                                  setOpenCatalogItemId((prev) =>
+                                    prev === item.id ? null : item.id
+                                  )
+                                }
+                                className="absolute left-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-white/45 hover:bg-white/10 hover:text-[#e5c979]"
+                              >
+                                <ChevronDown
+                                  size={14}
+                                  className={`transition-transform ${
+                                    openCatalogItemId === item.id ? "rotate-180 text-[#e5c979]" : ""
+                                  }`}
+                                />
+                              </button>
+                            </div>
+                          </label>
+
+                          {openCatalogItemId === item.id ? (
+                            <div className="absolute right-0 left-0 top-full z-40 mt-1.5 max-h-72 overflow-y-auto rounded-xl border border-[#cba135]/35 bg-[#12141b] shadow-2xl">
+                              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-[#12141b] px-3 py-2 text-[10px]">
+                                <span className="font-bold text-[#e5c979]">
+                                  اختر من قائمة الأسعار (يعبّي الترجمة والوحدة تلقائيًا)
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenCatalogItemId(null)}
+                                  className="text-white/45 hover:text-white"
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
+                              {(() => {
+                                const q = item.descriptionAr.trim();
+                                const exactMatch = priceCatalog.some(
+                                  (opt) => opt.nameAr.trim() === q
+                                );
+                                const matches =
+                                  !q || exactMatch
+                                    ? priceCatalog
+                                    : priceCatalog.filter((opt) =>
+                                        matchesNormalizedQuery(q, [
+                                          opt.nameAr,
+                                          opt.nameEn,
+                                          opt.category,
+                                          opt.unitAr,
+                                        ])
+                                      );
+                                if (matches.length === 0) {
+                                  return (
+                                    <div className="p-3 text-center text-[11px] text-white/45">
+                                      بند جديد غير موجود في القائمة — أكمل الكتابة وسيُترجم تلقائيًا
+                                    </div>
+                                  );
+                                }
+                                return (
+                                  <div className="divide-y divide-white/[0.06]">
+                                    {matches.map((opt) => {
+                                      const base = catalogBaselinePrice(opt);
+                                      return (
+                                        <button
+                                          key={opt.id}
+                                          type="button"
+                                          onMouseDown={(e) => {
+                                            e.preventDefault();
+                                            applyCatalogOption(item.id, opt);
+                                          }}
+                                          className="flex w-full items-start justify-between gap-2 px-3 py-2.5 text-right hover:bg-[#cba135]/15 transition-colors"
+                                        >
+                                          <div className="min-w-0">
+                                            <p className="truncate text-xs font-bold text-white">
+                                              {opt.nameAr}
+                                            </p>
+                                            <p className="mt-0.5 truncate text-[10px] text-white/45">
+                                              {opt.nameEn} • {opt.unitAr}
+                                            </p>
+                                          </div>
+                                          <div className="shrink-0 text-left">
+                                            <span className="block rounded bg-white/[0.06] px-1.5 py-0.5 text-[9px] text-white/55">
+                                              {opt.category}
+                                            </span>
+                                            <span className="mt-1 block text-[10px] font-bold text-[#e5c979]">
+                                              {base > 0 ? `${formatSar(base)} ر.س` : "يدوي"}
+                                            </span>
+                                          </div>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                );
+                              })()}
+                            </div>
+                          ) : null}
+                        </div>
                         <label className="xl:col-span-3">
                           <span className={`${labelClass} flex items-center justify-between gap-2`}>
                             <span>Item in English</span>
@@ -1355,14 +1524,17 @@ export default function QuoteStudio({
                   className="rounded-xl border border-white/15 bg-[#14151b] px-3 py-2.5 text-xs text-white [color-scheme:dark] outline-none focus:border-[#cba135]/60"
                 >
                   <option value="" className="bg-[#14151b] text-white/75">
-                    إضافة من تكاليف الموردين…
+                    إضافة سريعة من قائمة الأسعار…
                   </option>
-                  {SUPPLIER_COSTS.map((cost) => (
-                    <option key={cost.id} value={cost.id} className="bg-[#14151b] text-white">
-                      {cost.nameAr}
-                      {cost.min === null ? " — بدون سعر" : ` — ${cost.min} إلى ${cost.max}`}
-                    </option>
-                  ))}
+                  {priceCatalog.map((cost) => {
+                    const base = catalogBaselinePrice(cost);
+                    return (
+                      <option key={cost.id} value={cost.id} className="bg-[#14151b] text-white">
+                        {cost.nameAr}
+                        {base > 0 ? ` — ${formatSar(base)} ر.س` : " — سعر يدوي"}
+                      </option>
+                    );
+                  })}
                 </select>
                 <button
                   type="button"
