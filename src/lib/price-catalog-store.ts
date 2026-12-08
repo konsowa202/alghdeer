@@ -44,6 +44,21 @@ const DEFAULT_CATEGORY_BY_ID: Record<string, string> = {
 
 const EXTRA_DEFAULT_ITEMS: PriceCatalogItem[] = [
   {
+    id: "basic-package",
+    category: "المخيم والمرافق",
+    nameAr:
+      "الباقة الأساسية شاملة: المخيم ومرافقه كاملة (جلسات داخلية وخارجية وحمامات منفصلة للنساء والرجال) - ألعاب الطاولة بأنواعها - كرة الطائرة - رحلة الرانجلر والبقي - مأكولات ومشروبات (معجنات - كيك) والمشروبات (الساخنة والباردة والمياه المعدنية)",
+    nameEn:
+      "Basic Package Includes: Full camp & facilities (indoor & outdoor lounges, separate men's & women's restrooms) - All table games - Volleyball - Wrangler & Buggy ride - Food & refreshments (pastries & cake) and hot, cold beverages & mineral water",
+    unitAr: "باقة",
+    unitEn: "package",
+    quantity: 1,
+    min: null,
+    max: null,
+    sellingPrice: null,
+    noteAr: "الباقة الأساسية الشاملة لمخيم الغدير",
+  },
+  {
     id: "camp-rental",
     category: "المخيم والمرافق",
     nameAr: "إيجار مخيم الغدير بالكامل (الجلسات الداخلية والخارجية)",
@@ -220,8 +235,8 @@ export function sanitizePriceCatalog(input: unknown): PriceCatalogItem[] {
   for (const raw of input) {
     if (!raw || typeof raw !== "object") continue;
     const obj = raw as Record<string, unknown>;
-    const nameAr = stripCtrl(obj.nameAr).slice(0, 140);
-    const nameEn = stripCtrl(obj.nameEn).slice(0, 140);
+    const nameAr = stripCtrl(obj.nameAr).slice(0, 600);
+    const nameEn = stripCtrl(obj.nameEn).slice(0, 600);
     if (!nameAr && !nameEn) continue;
     const rawId =
       stripCtrl(obj.id)

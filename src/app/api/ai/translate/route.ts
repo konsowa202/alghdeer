@@ -68,7 +68,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const text = String(body.text ?? "").trim().slice(0, 300);
+  const text = String(body.text ?? "").trim().slice(0, 600);
   const from = body.from === "en" ? "en" : "ar";
   const kind = body.kind === "unit" ? "unit" : "item";
 
@@ -106,7 +106,7 @@ export async function POST(req: Request) {
       body: JSON.stringify({
         model: process.env.GROQ_TRANSLATE_MODEL?.trim() || process.env.GROQ_MODEL?.trim() || "openai/gpt-oss-120b",
         temperature: 0.1,
-        max_completion_tokens: 180,
+        max_completion_tokens: 350,
         response_format: { type: "json_object" },
         messages: [
           {
@@ -136,7 +136,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Empty translation response." }, { status: 502 });
     }
 
-    const translation = extractTranslation(content).slice(0, 300);
+    const translation = extractTranslation(content).slice(0, 600);
     return NextResponse.json({ translation });
   } catch {
     return NextResponse.json({ error: "Translation timed out." }, { status: 504 });

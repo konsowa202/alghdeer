@@ -1180,16 +1180,6 @@ export default function QuoteStudio({
                   return (
                     <div
                       key={item.id}
-                      draggable
-                      onDragStart={(event) => {
-                        if (dragAllowedIdRef.current !== item.id) {
-                          event.preventDefault();
-                          return;
-                        }
-                        setDragIndex(index);
-                        event.dataTransfer.effectAllowed = "move";
-                        event.dataTransfer.setData("text/plain", String(index));
-                      }}
                       onDragOver={(event) => {
                         if (dragIndex === null) return;
                         event.preventDefault();
@@ -1201,11 +1191,6 @@ export default function QuoteStudio({
                         if (dragIndex !== null && dragIndex !== index) {
                           moveItem(dragIndex, index);
                         }
-                        setDragIndex(null);
-                        setDragOverIndex(null);
-                        dragAllowedIdRef.current = null;
-                      }}
-                      onDragEnd={() => {
                         setDragIndex(null);
                         setDragOverIndex(null);
                         dragAllowedIdRef.current = null;
@@ -1223,14 +1208,25 @@ export default function QuoteStudio({
                       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <span
-                            title="اسحب لتحريك البند وترتيبه"
-                            onMouseDown={() => {
-                              dragAllowedIdRef.current = item.id;
+                            draggable
+                            title="اسحب من هنا لتحريك البند وترتيبه"
+                            onDragStart={(event) => {
+                              setDragIndex(index);
+                              event.dataTransfer.effectAllowed = "move";
+                              event.dataTransfer.setData("text/plain", String(index));
+                              const card = (event.currentTarget as HTMLElement).closest(
+                                ".rounded-xl"
+                              );
+                              if (card && event.dataTransfer.setDragImage) {
+                                event.dataTransfer.setDragImage(card, 30, 20);
+                              }
                             }}
-                            onMouseUp={() => {
+                            onDragEnd={() => {
+                              setDragIndex(null);
+                              setDragOverIndex(null);
                               dragAllowedIdRef.current = null;
                             }}
-                            className="inline-flex cursor-grab items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] p-1.5 text-white/45 hover:border-[#cba135]/40 hover:text-[#e5c979] active:cursor-grabbing"
+                            className="inline-flex cursor-grab items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] p-1.5 text-white/45 hover:border-[#cba135]/40 hover:text-[#e5c979] active:cursor-grabbing select-none"
                           >
                             <GripVertical size={14} />
                           </span>
@@ -1299,48 +1295,62 @@ export default function QuoteStudio({
                       </div>
                       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-12">
                         <div className="relative xl:col-span-3" data-catalog-combo>
-                          <label className="block">
-                            <span className={`${labelClass} flex items-center justify-between gap-2`}>
-                              <span>البند بالعربية</span>
+                          <div className={`${labelClass} flex items-center justify-between gap-2`}>
+                            <span>البند بالعربية</span>
+                            <div className="flex items-center gap-1.5">
                               {trAr ? (
                                 <span className="inline-flex items-center gap-1 text-[10px] text-[#e5c979]">
                                   <RefreshCw size={10} className="animate-spin" /> يترجم…
                                 </span>
-                              ) : (
-                                <span className="text-[9px] text-white/30">اختر أو اكتب</span>
-                              )}
-                            </span>
-                            <div className="relative">
-                              <input
-                                value={item.descriptionAr}
-                                onFocus={() => setOpenCatalogItemId(item.id)}
-                                onChange={(event) => {
-                                  setOpenCatalogItemId(item.id);
-                                  updateItem(item.id, "descriptionAr", event.target.value);
-                                }}
-                                placeholder="اضغط لاختيار بند أو اكتب…"
-                                className={`${inputClass} py-2.5 pl-9`}
-                              />
+                              ) : null}
                               <button
                                 type="button"
-                                tabIndex={-1}
-                                aria-label="عرض قائمة البنود"
                                 onClick={() =>
                                   setOpenCatalogItemId((prev) =>
                                     prev === item.id ? null : item.id
                                   )
                                 }
-                                className="absolute left-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-white/45 hover:bg-white/10 hover:text-[#e5c979]"
+                                className="inline-flex items-center gap-1 rounded-md border border-[#cba135]/30 bg-[#cba135]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#e5c979] hover:bg-[#cba135]/20"
                               >
+                                القائمة
                                 <ChevronDown
-                                  size={14}
+                                  size={11}
                                   className={`transition-transform ${
-                                    openCatalogItemId === item.id ? "rotate-180 text-[#e5c979]" : ""
+                                    openCatalogItemId === item.id ? "rotate-180" : ""
                                   }`}
                                 />
                               </button>
                             </div>
-                          </label>
+                          </div>
+                          <textarea
+                            rows={item.descriptionAr.length > 55 ? 3 : 2}
+                            value={item.descriptionAr}
+                            onFocus={() => {
+                              if (!item.descriptionAr.trim()) {
+                                setOpenCatalogItemId(item.id);
+                              }
+                            }}
+                            onChange={(event) => {
+                              const nextVal = event.target.value;
+                              updateItem(item.id, "descriptionAr", nextVal);
+                              if (!nextVal.trim()) {
+                                setOpenCatalogItemId(item.id);
+                              } else {
+                                const hasMatch = priceCatalog.some((opt) =>
+                                  matchesNormalizedQuery(nextVal, [
+                                    opt.nameAr,
+                                    opt.nameEn,
+                                    opt.category,
+                                  ])
+                                );
+                                if (!hasMatch && openCatalogItemId === item.id) {
+                                  setOpenCatalogItemId(null);
+                                }
+                              }
+                            }}
+                            placeholder="اضغط لاختيار بند من القائمة أو اكتب هنا…"
+                            className={`${inputClass} resize-y py-2 leading-6`}
+                          />
 
                           {openCatalogItemId === item.id ? (
                             <div className="absolute right-0 left-0 top-full z-40 mt-1.5 max-h-72 overflow-y-auto rounded-xl border border-[#cba135]/35 bg-[#12141b] shadow-2xl">
@@ -1372,16 +1382,10 @@ export default function QuoteStudio({
                                           opt.unitAr,
                                         ])
                                       );
-                                if (matches.length === 0) {
-                                  return (
-                                    <div className="p-3 text-center text-[11px] text-white/45">
-                                      بند جديد غير موجود في القائمة — أكمل الكتابة وسيُترجم تلقائيًا
-                                    </div>
-                                  );
-                                }
+                                const listToShow = matches.length > 0 ? matches : priceCatalog;
                                 return (
                                   <div className="divide-y divide-white/[0.06]">
-                                    {matches.map((opt) => {
+                                    {listToShow.map((opt) => {
                                       const base = catalogBaselinePrice(opt);
                                       return (
                                         <button
@@ -1394,7 +1398,7 @@ export default function QuoteStudio({
                                           className="flex w-full items-start justify-between gap-2 px-3 py-2.5 text-right hover:bg-[#cba135]/15 transition-colors"
                                         >
                                           <div className="min-w-0">
-                                            <p className="truncate text-xs font-bold text-white">
+                                            <p className="line-clamp-2 text-xs font-bold text-white leading-5">
                                               {opt.nameAr}
                                             </p>
                                             <p className="mt-0.5 truncate text-[10px] text-white/45">
@@ -1427,14 +1431,15 @@ export default function QuoteStudio({
                               </span>
                             ) : null}
                           </span>
-                          <input
+                          <textarea
                             dir="ltr"
+                            rows={item.descriptionEn.length > 60 ? 3 : 2}
                             value={item.descriptionEn}
                             onChange={(event) =>
                               updateItem(item.id, "descriptionEn", event.target.value)
                             }
                             placeholder="Auto-translated or type in English…"
-                            className={`${inputClass} py-2.5`}
+                            className={`${inputClass} resize-y py-2 leading-6`}
                           />
                         </label>
                         <label className="xl:col-span-1">

@@ -20,8 +20,8 @@ export function normalizeLineItems(value: unknown): InvoiceLineItem[] {
     const max = cleanNumber(item.costMax);
     return {
       id: cleanText(item.id, 80) || `item-${index + 1}`,
-      descriptionAr: cleanText(item.descriptionAr, 240),
-      descriptionEn: cleanText(item.descriptionEn, 240),
+      descriptionAr: cleanText(item.descriptionAr, 600),
+      descriptionEn: cleanText(item.descriptionEn, 600),
       quantity: roundMoney(cleanNumber(item.quantity, 0.01, 5000)),
       unitAr: cleanText(item.unitAr, 40) || "خدمة",
       unitEn: cleanText(item.unitEn, 40) || "service",
