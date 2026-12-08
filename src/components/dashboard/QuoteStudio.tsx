@@ -1517,25 +1517,27 @@ export default function QuoteStudio({
               <button
                 type="button"
                 onClick={addManualItem}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#cba135]/40 bg-[#cba135]/15 px-4 py-2.5 text-xs font-black text-[#e5c979] hover:bg-[#cba135]/25 transition-colors"
+                className="inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-[#cba135]/40 bg-[#cba135]/15 px-4 py-2.5 text-xs font-black text-[#e5c979] hover:bg-[#cba135]/25 transition-colors"
               >
                 <Plus size={15} /> إضافة بند يدوي
               </button>
 
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:max-w-md sm:flex-row sm:items-center sm:justify-end">
                 <select
                   value={supplierId}
                   onChange={(event) => setSupplierId(event.target.value)}
-                  className="rounded-xl border border-white/15 bg-[#14151b] px-3 py-2.5 text-xs text-white [color-scheme:dark] outline-none focus:border-[#cba135]/60"
+                  className="min-w-0 w-full flex-1 truncate rounded-xl border border-white/15 bg-[#14151b] px-3 py-2.5 text-xs text-white [color-scheme:dark] outline-none focus:border-[#cba135]/60"
                 >
                   <option value="" className="bg-[#14151b] text-white/75">
                     إضافة سريعة من قائمة الأسعار…
                   </option>
                   {priceCatalog.map((cost) => {
                     const base = catalogBaselinePrice(cost);
+                    const shortName =
+                      cost.nameAr.length > 48 ? `${cost.nameAr.slice(0, 48)}…` : cost.nameAr;
                     return (
                       <option key={cost.id} value={cost.id} className="bg-[#14151b] text-white">
-                        {cost.nameAr}
+                        {shortName}
                         {base > 0 ? ` — ${formatSar(base)} ر.س` : " — سعر يدوي"}
                       </option>
                     );
@@ -1545,7 +1547,7 @@ export default function QuoteStudio({
                   type="button"
                   onClick={addSupplierItem}
                   disabled={!supplierId}
-                  className="rounded-xl border border-[#cba135]/30 px-3.5 py-2.5 text-xs font-bold text-[#d4b458] hover:bg-[#cba135]/10 disabled:opacity-30"
+                  className="shrink-0 whitespace-nowrap rounded-xl border border-[#cba135]/30 px-3.5 py-2.5 text-xs font-bold text-[#d4b458] hover:bg-[#cba135]/10 disabled:opacity-30"
                 >
                   إضافة
                 </button>
