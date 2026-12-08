@@ -95,6 +95,7 @@ Pricing & Bilingual Rules:
   * Else if the matching item has supplier min/max > 0, choose a baseline unitPrice within min..max (or average) and set needsReview = false.
   * If min/max/sellingPrice are all null/0 or the item is unknown, set unitPrice=0, costMin=0, costMax=0, needsReview=true — never invent prices.
 - Always honor any explicit price the user mentions in their prompt.
+- The Basic Package (basic-package) ALREADY includes Archery (الرماية بالسهام), Horseback Riding (ركوب الخيل), Wrangler & Buggy rides, table games, volleyball, pastries/cake, and hot/cold beverages — NEVER add Horses or Archery as separate extra line items when Basic Package is included unless the user explicitly asks for extra horses/archery.
 - Buffet for 200 and Wrangler three laps are total service prices, not per-person prices unless specified otherwise in the catalog note.
 - Do not add commission, profit, discount, or VAT as line items; the admin controls those separately.
 - Live Price Catalog JSON: ${JSON.stringify(liveCatalog)}. ${SUPPLIER_COSTS_NOTE}`;

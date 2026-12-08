@@ -47,16 +47,16 @@ const EXTRA_DEFAULT_ITEMS: PriceCatalogItem[] = [
     id: "basic-package",
     category: "المخيم والمرافق",
     nameAr:
-      "الباقة الأساسية شاملة: المخيم ومرافقه كاملة (جلسات داخلية وخارجية وحمامات منفصلة للنساء والرجال) - ألعاب الطاولة بأنواعها - كرة الطائرة - رحلة الرانجلر والبقي - مأكولات ومشروبات (معجنات - كيك) والمشروبات (الساخنة والباردة والمياه المعدنية)",
+      "الباقة الأساسية شاملة: المخيم ومرافقه كاملة (جلسات داخلية وخارجية وحمامات منفصلة للنساء والرجال) - ألعاب الطاولة بأنواعها - كرة الطائرة - الرماية بالسهام - ركوب الخيل - رحلة الرانجلر والبقي - مأكولات ومشروبات (معجنات - كيك) والمشروبات (الساخنة والباردة والمياه المعدنية)",
     nameEn:
-      "Basic Package Includes: Full camp & facilities (indoor & outdoor lounges, separate men's & women's restrooms) - All table games - Volleyball - Wrangler & Buggy ride - Food & refreshments (pastries & cake) and hot, cold beverages & mineral water",
+      "Basic Package Includes: Full camp & facilities (indoor & outdoor lounges, separate men's & women's restrooms) - All table games - Volleyball - Archery - Horseback riding - Wrangler & Buggy ride - Food & refreshments (pastries & cake) and hot, cold beverages & mineral water",
     unitAr: "باقة",
     unitEn: "package",
     quantity: 1,
     min: null,
     max: null,
     sellingPrice: null,
-    noteAr: "الباقة الأساسية الشاملة لمخيم الغدير",
+    noteAr: "الباقة الأساسية الشاملة لمخيم الغدير (شاملة الرماية والخيل والرانجلر والبقي)",
   },
   {
     id: "camp-rental",

@@ -103,8 +103,8 @@ export default function ProposalDeck({ invoice, initialLang }: { invoice: Invoic
   const L = (a: string, e: string) => (ar ? a : e);
 
   const nf = useMemo(
-    () => new Intl.NumberFormat(ar ? "ar-SA-u-nu-arab" : "en-US", { maximumFractionDigits: 2 }),
-    [ar],
+    () => new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }),
+    [],
   );
   const n = (v: number) => nf.format(v);
   const sar = (v: number) => (ar ? `${n(v)} ر.س` : `${n(v)} SAR`);
@@ -112,7 +112,7 @@ export default function ProposalDeck({ invoice, initialLang }: { invoice: Invoic
     if (!d) return "—";
     const x = new Date(d);
     if (!Number.isFinite(x.getTime())) return "—";
-    return new Intl.DateTimeFormat(ar ? "ar-SA-u-ca-gregory-nu-arab" : "en-GB", {
+    return new Intl.DateTimeFormat(ar ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", {
       ...(withDay ? { weekday: "long" as const } : {}),
       day: "numeric",
       month: "long",
