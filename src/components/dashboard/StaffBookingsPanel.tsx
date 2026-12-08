@@ -17,6 +17,7 @@ import {
   VolumeX,
   Eye,
   CalendarPlus,
+  Pencil,
   Ticket,
 } from "lucide-react";
 import type { BookingRecord, BookingStatus } from "@/lib/bookings-types";
@@ -31,6 +32,7 @@ import {
 } from "./booking-shared";
 import BookingDetailSheet from "./BookingDetailSheet";
 import AddBookingForm from "./AddBookingForm";
+import EditBookingModal from "./EditBookingModal";
 import TicketPassModal from "./TicketPassModal";
 import DraftsModal from "./DraftsModal";
 
@@ -56,6 +58,7 @@ export default function StaffBookingsPanel() {
   } = useBookingsFilter(controller.rows);
   const [selected, setSelected] = useState<BookingRecord | null>(null);
   const [ticketBooking, setTicketBooking] = useState<BookingRecord | null>(null);
+  const [editingBooking, setEditingBooking] = useState<BookingRecord | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [showDrafts, setShowDrafts] = useState(false);
 
@@ -333,6 +336,7 @@ export default function StaffBookingsPanel() {
                     isBusy={busyId === order.id}
                     onStatus={(s) => setStatus(order.id, s)}
                     onOpen={() => setSelected(order)}
+                    onEdit={() => setEditingBooking(order)}
                     onTicket={() => setTicketBooking(order)}
                   />
                 ))
@@ -356,6 +360,12 @@ export default function StaffBookingsPanel() {
         onBookingUpdated={() => void refresh()}
       />
 
+      <EditBookingModal
+        booking={editingBooking ? rows.find((r) => r.id === editingBooking.id) ?? editingBooking : null}
+        onClose={() => setEditingBooking(null)}
+        onSaved={() => void refresh()}
+      />
+
       <DraftsModal
         open={showDrafts}
         onClose={() => setShowDrafts(false)}
@@ -370,12 +380,14 @@ function DesktopRow({
   isBusy,
   onStatus,
   onOpen,
+  onEdit,
   onTicket,
 }: {
   order: BookingRecord;
   isBusy: boolean;
   onStatus: (s: BookingStatus) => void;
   onOpen: () => void;
+  onEdit: () => void;
   onTicket: () => void;
 }) {
   const wa = waHref(order.phone);
@@ -451,9 +463,18 @@ function DesktopRow({
           </select>
           <button
             type="button"
+            onClick={onEdit}
+            title="تعديل بيانات الحجز وعدد الأشخاص"
+            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-[#cba135]/35 bg-[#cba135]/10 text-[#e5c979] hover:bg-[#cba135]/20"
+          >
+            <Pencil size={13} />
+            تعديل
+          </button>
+          <button
+            type="button"
             onClick={onTicket}
             title="إصدار / عرض التذكرة (QR)"
-            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-[#cba135]/30 bg-[#cba135]/10 text-[#e5c979] hover:bg-[#cba135]/20"
+            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-emerald-400/30 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
           >
             <Ticket size={13} />
             تذكرة

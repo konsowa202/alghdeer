@@ -9,6 +9,7 @@ import {
   History,
   Mail,
   MessageCircle,
+  Pencil,
   Phone,
   Plus,
   RefreshCw,
@@ -20,11 +21,13 @@ import {
 } from "lucide-react";
 import type { CustomerProfile } from "@/lib/customers";
 import { normalizePhone } from "@/lib/customers";
+import { breakdownLabel } from "@/lib/guests";
 import { matchesNormalizedQuery } from "@/lib/search-normalize";
 import { BOOKING_STATUS_LABELS, type BookingRecord } from "@/lib/bookings-types";
 import { INVOICE_STATUS_LABELS } from "@/lib/invoices-types";
 import { formatSar } from "@/lib/invoice-pricing";
 import { formatCreated, formatWhen, waHref } from "./booking-shared";
+import EditBookingModal from "./EditBookingModal";
 import TicketPassModal from "./TicketPassModal";
 
 const inputClass =
@@ -37,6 +40,7 @@ export default function CustomersPanel({ initialPhone = "" }: { initialPhone?: s
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [ticketBooking, setTicketBooking] = useState<BookingRecord | null>(null);
+  const [editingBooking, setEditingBooking] = useState<BookingRecord | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -339,10 +343,19 @@ export default function CustomersPanel({ initialPhone = "" }: { initialPhone?: s
                         <span className="font-mono text-xs text-[#d4b458]" dir="ltr">
                           {booking.id}
                         </span>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] text-white/50">
                             {BOOKING_STATUS_LABELS[booking.status]}
                           </span>
+                          <button
+                            type="button"
+                            disabled={busyKey === `booking:${booking.id}`}
+                            onClick={() => setEditingBooking(booking)}
+                            title="تعديل بيانات الحجز وعدد الأشخاص"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#cba135]/35 bg-[#cba135]/10 px-2.5 py-1 text-[10px] font-bold text-[#e5c979] hover:bg-[#cba135]/20 disabled:opacity-40"
+                          >
+                            <Pencil size={12} /> تعديل
+                          </button>
                           <button
                             type="button"
                             disabled={busyKey === `booking:${booking.id}`}
@@ -359,7 +372,14 @@ export default function CustomersPanel({ initialPhone = "" }: { initialPhone?: s
                           <CalendarDays size={14} className="text-white/25" />
                           {formatWhen(booking.preferredAt)}
                         </p>
-                        <p className="text-white/55">العدد: {booking.groupSize} شخص</p>
+                        <p className="text-white/75 font-semibold">
+                          العدد: <span className="text-[#e5c979]">{booking.groupSize} شخص</span>
+                          {booking.guestBreakdown ? (
+                            <span className="mr-1 text-[11px] font-normal text-white/40">
+                              ({breakdownLabel(booking.guestBreakdown)})
+                            </span>
+                          ) : null}
+                        </p>
                         <p className="text-white/35">سُجل: {formatCreated(booking.createdAt)}</p>
                       </div>
                       {booking.company !== "—" ? (
@@ -418,14 +438,20 @@ export default function CustomersPanel({ initialPhone = "" }: { initialPhone?: s
                           {invoice.invoiceNumber}
                         </Link>
                         <p className="mt-2 text-[11px] text-white/35">
-                          {INVOICE_STATUS_LABELS[invoice.status]} • {formatCreated(invoice.updatedAt)} •{" "}
-                          {invoice.items.length} بنود
+                          {INVOICE_STATUS_LABELS[invoice.status]} • {invoice.guestCount} شخص •{" "}
+                          {formatCreated(invoice.updatedAt)} • {invoice.items.length} بنود
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
                         <span className="ml-2 text-sm font-black text-[#e5c979]">
                           {formatSar(invoice.total)} ر.س
                         </span>
+                        <Link
+                          href={`/dashboard/invoices?invoice=${invoice.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#cba135]/35 bg-[#cba135]/10 px-3 py-2 text-[10px] font-bold text-[#e5c979] hover:bg-[#cba135]/20"
+                        >
+                          <Pencil size={12} /> تعديل
+                        </Link>
                         <Link
                           href={`/dashboard/invoices/${invoice.id}/print`}
                           target="_blank"
@@ -460,6 +486,22 @@ export default function CustomersPanel({ initialPhone = "" }: { initialPhone?: s
         onClose={() => setTicketBooking(null)}
         onBookingUpdated={(updated) => {
           setTicketBooking(updated);
+          void loadCustomers();
+        }}
+      />
+
+      <EditBookingModal
+        booking={editingBooking}
+        onClose={() => setEditingBooking(null)}
+        onSaved={(updated, syncedInvoiceCount) => {
+          const nextPhone = normalizePhone(updated.phone);
+          if (nextPhone) setSelectedPhone(nextPhone);
+          setNotice(
+            syncedInvoiceCount > 0
+              ? `تم تحديث الحجز ${updated.id} (العدد: ${updated.groupSize} شخص) ومزامنة ${syncedInvoiceCount} عرض سعر مرتبط تلقائيًا.`
+              : `تم تحديث الحجز ${updated.id} بنجاح (العدد: ${updated.groupSize} شخص).`
+          );
+          setError("");
           void loadCustomers();
         }}
       />

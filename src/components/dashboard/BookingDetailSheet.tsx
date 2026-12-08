@@ -18,10 +18,12 @@ import {
   Check,
   CircleDot,
   FileText,
+  Pencil,
   Ticket,
   UsersRound,
 } from "lucide-react";
 import { isBookingQrActive, type BookingRecord, type BookingStatus, BOOKING_STATUS_LABELS } from "@/lib/bookings-types";
+import EditBookingModal from "./EditBookingModal";
 import TicketPassModal from "./TicketPassModal";
 import {
   formatWhen,
@@ -56,6 +58,7 @@ export default function BookingDetailSheet({
   sheet?: boolean;
 }) {
   const [showTicket, setShowTicket] = useState(false);
+  const [showEdit, setShowEdit] = useState(false);
   const isBusy = controller.busyId === booking.id;
   const wa = waHref(booking.phone);
   const tel = telHref(booking.phone);
@@ -183,6 +186,13 @@ export default function BookingDetailSheet({
           </div>
 
           <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setShowEdit(true)}
+              className="col-span-2 flex items-center justify-center gap-2 rounded-xl border border-[#cba135]/40 bg-[#cba135]/15 px-4 py-3 text-xs font-black text-[#e5c979] hover:bg-[#cba135]/25"
+            >
+              <Pencil size={15} /> تعديل بيانات الحجز وعدد الضيوف
+            </button>
             <Link href={`/dashboard/invoices?booking=${encodeURIComponent(booking.id)}`} className="flex items-center justify-center gap-2 rounded-xl border border-[#cba135]/25 bg-[#cba135]/[0.07] px-3 py-3 text-xs font-bold text-[#d4b458] hover:bg-[#cba135]/10">
               <FileText size={16} /> إنشاء عرض سعر
             </Link>
@@ -351,6 +361,11 @@ export default function BookingDetailSheet({
       booking={showTicket ? booking : null}
       onClose={() => setShowTicket(false)}
       onBookingUpdated={() => void controller.refresh()}
+    />
+    <EditBookingModal
+      booking={showEdit ? booking : null}
+      onClose={() => setShowEdit(false)}
+      onSaved={() => void controller.refresh()}
     />
     </>
   );

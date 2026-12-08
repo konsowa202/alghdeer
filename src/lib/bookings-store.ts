@@ -289,6 +289,102 @@ export async function appendBooking(input: NewBookingInput, staffAccessToken?: s
   throw new Error("Could not allocate a unique booking ID.");
 }
 
+export type UpdateBookingInput = {
+  name?: string;
+  phone?: string;
+  email?: string;
+  company?: string;
+  groupSize?: number;
+  guestBreakdown?: GuestBreakdown | null;
+  notes?: string;
+  preferredAt?: string;
+  status?: BookingStatus;
+};
+
+export async function updateBookingDetails(
+  id: string,
+  input: UpdateBookingInput,
+  staffAccessToken: string
+): Promise<BookingRecord | null> {
+  const safeId = encodeURIComponent(id);
+  const response = await databaseRequest(`?id=eq.${safeId}&select=*`, {}, staffAccessToken);
+  const rows = (await response.json()) as DatabaseBooking[];
+  const current = rows[0];
+  if (!current) return null;
+
+  const at = new Date().toISOString();
+  const patch: Record<string, unknown> = { updated_at: at };
+
+  if (input.name !== undefined) patch.name = input.name.trim() || current.name;
+  if (input.phone !== undefined) patch.phone = input.phone.trim() || "—";
+  if (input.email !== undefined) patch.email = input.email.trim();
+  if (input.company !== undefined) patch.company = input.company.trim() || "—";
+  if (input.notes !== undefined) patch.notes = input.notes.trim();
+  if (input.preferredAt !== undefined && Number.isFinite(Date.parse(input.preferredAt))) {
+    patch.preferred_at = new Date(input.preferredAt).toISOString();
+  }
+
+  if (input.guestBreakdown) {
+    const total = guestTotal(input.guestBreakdown);
+    if (total >= 1) {
+      patch.group_size = total;
+      patch.adults = input.guestBreakdown.adults;
+      patch.children = input.guestBreakdown.children;
+      patch.extra_guests = input.guestBreakdown.extras;
+    }
+  } else if (
+    input.groupSize !== undefined &&
+    Number.isFinite(input.groupSize) &&
+    input.groupSize >= 1
+  ) {
+    const cleanTotal = Math.min(Math.floor(input.groupSize), 5000);
+    patch.group_size = cleanTotal;
+    patch.adults = cleanTotal;
+    patch.children = 0;
+    patch.extra_guests = 0;
+  }
+
+  if (input.status !== undefined && input.status !== current.status) {
+    patch.status = input.status;
+    const statuses = [...normalizeHistory(current.history), { status: input.status, at }].slice(-100);
+    const checkIns = normalizeCheckIns(current.history);
+    const extras = normalizeExtraHistory(current.history);
+    patch.history = mergeHistoryForStorage(statuses, checkIns, extras);
+  }
+
+  try {
+    const updated = await databaseRequest(
+      `?id=eq.${safeId}&select=*`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify(patch),
+      },
+      staffAccessToken
+    );
+    const result = (await updated.json()) as DatabaseBooking[];
+    return result[0] ? normalizeRecord(result[0]) : null;
+  } catch (error) {
+    if (isMissingBreakdownColumn(error) && "adults" in patch) {
+      delete patch.adults;
+      delete patch.children;
+      delete patch.extra_guests;
+      const updated = await databaseRequest(
+        `?id=eq.${safeId}&select=*`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify(patch),
+        },
+        staffAccessToken
+      );
+      const result = (await updated.json()) as DatabaseBooking[];
+      return result[0] ? normalizeRecord(result[0]) : null;
+    }
+    throw error;
+  }
+}
+
 export async function updateBookingStatus(id: string, status: BookingStatus, staffAccessToken: string): Promise<BookingRecord | null> {
   const safeId = encodeURIComponent(id);
   const response = await databaseRequest(`?id=eq.${safeId}&select=*`, {}, staffAccessToken);
