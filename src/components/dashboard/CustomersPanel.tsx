@@ -459,6 +459,13 @@ export default function CustomersPanel({ initialPhone = "" }: { initialPhone?: s
                         >
                           عرض وطباعة
                         </Link>
+                        <Link
+                          href={`/dashboard/invoices/${invoice.id}/print?lang=en`}
+                          target="_blank"
+                          className="rounded-lg border border-emerald-400/25 bg-emerald-400/[0.07] px-3 py-2 text-[10px] font-bold text-emerald-200 hover:bg-emerald-400/15"
+                        >
+                          PDF (EN)
+                        </Link>
                         <button
                           type="button"
                           disabled={busyKey === `invoice:${invoice.id}`}

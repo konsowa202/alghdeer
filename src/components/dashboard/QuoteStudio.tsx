@@ -151,6 +151,23 @@ const QUICK_UNIT_EN_TO_AR: Record<string, string> = Object.fromEntries(
   Object.entries(QUICK_UNIT_AR_TO_EN).map(([ar, en]) => [en.toLowerCase(), ar])
 );
 
+function roundMoneyLocal(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function detectDiscountState(discount: number, subtotal: number): { mode: "percent" | "fixed"; percent: number } {
+  if (!discount || discount <= 0 || !subtotal || subtotal <= 0) {
+    return { mode: "percent", percent: 0 };
+  }
+  const pct = roundMoneyLocal((discount / subtotal) * 100);
+  const recomputed = roundMoneyLocal((subtotal * pct) / 100);
+  const isCleanHalfStep = Math.abs(pct * 2 - Math.round(pct * 2)) < 0.01;
+  if (isCleanHalfStep && Math.abs(recomputed - discount) <= 0.05) {
+    return { mode: "percent", percent: pct };
+  }
+  return { mode: "fixed", percent: 0 };
+}
+
 export default function QuoteStudio({
   initialBookingId = "",
   initialPhone = "",
@@ -161,6 +178,8 @@ export default function QuoteStudio({
   initialInvoiceId?: string;
 }) {
   const [form, setForm] = useState<InvoiceInput>(emptyDraft);
+  const [discountMode, setDiscountMode] = useState<"percent" | "fixed">("percent");
+  const [discountPercent, setDiscountPercent] = useState<number>(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [invoiceNumber, setInvoiceNumber] = useState("");
   const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
@@ -188,11 +207,38 @@ export default function QuoteStudio({
   const translateTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const translateControllersRef = useRef<Record<string, AbortController>>({});
 
-  const totals = useMemo(() => invoiceTotals(form), [form]);
+  const rawSubtotal = useMemo(
+    () =>
+      roundMoneyLocal(
+        form.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0)
+      ),
+    [form.items]
+  );
+
+  const effectiveDiscount = useMemo(() => {
+    if (discountMode === "percent") {
+      const pct = Math.min(100, Math.max(0, Number(discountPercent) || 0));
+      return roundMoneyLocal((rawSubtotal * pct) / 100);
+    }
+    return form.discount;
+  }, [discountMode, discountPercent, rawSubtotal, form.discount]);
+
+  const effectiveForm = useMemo<InvoiceInput>(
+    () => ({ ...form, discount: effectiveDiscount }),
+    [form, effectiveDiscount]
+  );
+
+  const totals = useMemo(() => invoiceTotals(effectiveForm), [effectiveForm]);
   const customers = useMemo(
     () => buildCustomerProfiles(bookings, invoices),
     [bookings, invoices]
   );
+
+  useEffect(() => {
+    if (discountMode === "percent" && form.discount !== effectiveDiscount) {
+      setForm((current) => ({ ...current, discount: effectiveDiscount }));
+    }
+  }, [discountMode, effectiveDiscount, form.discount]);
 
   useEffect(() => {
     function handleOutsideClick(event: MouseEvent) {
@@ -240,6 +286,9 @@ export default function QuoteStudio({
           setSelectedId(existingInvoice.id);
           setInvoiceNumber(existingInvoice.invoiceNumber);
           setForm(fromInvoice(existingInvoice));
+          const detected = detectDiscountState(existingInvoice.discount, existingInvoice.subtotal);
+          setDiscountMode(detected.mode);
+          setDiscountPercent(detected.percent);
           setPrompt(existingInvoice.notes);
         } else if (booking) {
           setForm({
@@ -453,6 +502,9 @@ export default function QuoteStudio({
     setSelectedId(invoice.id);
     setInvoiceNumber(invoice.invoiceNumber);
     setForm(fromInvoice(invoice));
+    const detected = detectDiscountState(invoice.discount, invoice.subtotal);
+    setDiscountMode(detected.mode);
+    setDiscountPercent(detected.percent);
     setPrompt("");
     setAiHistory([]);
     setAiMessage("");
@@ -467,6 +519,8 @@ export default function QuoteStudio({
     setSelectedId(null);
     setInvoiceNumber("");
     setForm(emptyDraft());
+    setDiscountMode("percent");
+    setDiscountPercent(0);
     setPrompt("");
     setAiHistory([]);
     setClientSearch("");
@@ -669,6 +723,7 @@ export default function QuoteStudio({
     try {
       const payload = {
         ...form,
+        discount: effectiveDiscount,
         status,
         eventAt: form.eventAt ? new Date(form.eventAt).toISOString() : null,
       };
@@ -1557,16 +1612,81 @@ export default function QuoteStudio({
 
           <section className="grid gap-5 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 md:p-5 lg:grid-cols-[minmax(0,1fr)_320px]">
             <div className="grid content-start gap-4 sm:grid-cols-2">
-              <label>
-                <span className={labelClass}>الخصم (ر.س)</span>
-                <input
-                  type="number"
-                  min={0}
-                  value={form.discount}
-                  onChange={(event) => update("discount", Number(event.target.value))}
-                  className={inputClass}
-                />
-              </label>
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <span className="block text-[11px] font-bold text-white/45">
+                    الخصم {discountMode === "percent" ? "(%)" : "(ر.س)"}
+                  </span>
+                  <div className="inline-flex rounded-lg border border-white/10 bg-black/40 p-0.5 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (discountMode === "percent") return;
+                        const nextPct =
+                          rawSubtotal > 0
+                            ? roundMoneyLocal((form.discount / rawSubtotal) * 100)
+                            : 0;
+                        setDiscountPercent(Math.min(100, Math.max(0, nextPct)));
+                        setDiscountMode("percent");
+                      }}
+                      className={`rounded-md px-2 py-0.5 font-bold transition-colors ${
+                        discountMode === "percent"
+                          ? "bg-[#cba135] text-black"
+                          : "text-white/55 hover:text-white"
+                      }`}
+                    >
+                      نسبة %
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (discountMode === "fixed") return;
+                        update("discount", effectiveDiscount);
+                        setDiscountMode("fixed");
+                      }}
+                      className={`rounded-md px-2 py-0.5 font-bold transition-colors ${
+                        discountMode === "fixed"
+                          ? "bg-[#cba135] text-black"
+                          : "text-white/55 hover:text-white"
+                      }`}
+                    >
+                      ريال ر.س
+                    </button>
+                  </div>
+                </div>
+                {discountMode === "percent" ? (
+                  <>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={0.5}
+                      value={discountPercent}
+                      onChange={(event) => {
+                        const pct = Math.min(100, Math.max(0, Number(event.target.value) || 0));
+                        setDiscountPercent(pct);
+                        setNotice("");
+                      }}
+                      className={inputClass}
+                      placeholder="مثال: 10"
+                    />
+                    {discountPercent > 0 ? (
+                      <p className="mt-1.5 text-[11px] font-bold text-[#e5c979]">
+                        قيمة الخصم: {formatSar(effectiveDiscount)} ر.س ({discountPercent}% من الإجمالي الفرعي)
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    value={form.discount}
+                    onChange={(event) => update("discount", Number(event.target.value))}
+                    className={inputClass}
+                  />
+                )}
+              </div>
               <label>
                 <span className={labelClass}>نوع عمولة المنصة</span>
                 <select
@@ -1641,7 +1761,12 @@ export default function QuoteStudio({
                   <span>{formatSar(totals.subtotal)} ر.س</span>
                 </div>
                 <div className="flex justify-between text-white/50">
-                  <span>الخصم</span>
+                  <span>
+                    الخصم
+                    {discountMode === "percent" && discountPercent > 0
+                      ? ` (${discountPercent}%)`
+                      : ""}
+                  </span>
                   <span>- {formatSar(totals.discount)} ر.س</span>
                 </div>
                 <div className="flex justify-between text-white/50">
@@ -1716,9 +1841,16 @@ export default function QuoteStudio({
                 <Link
                   href={`/dashboard/invoices/${selectedId}/print`}
                   target="_blank"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-400/25 bg-sky-400/[0.07] px-4 py-3 text-xs font-bold text-sky-200"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-sky-400/25 bg-sky-400/[0.07] px-4 py-3 text-xs font-bold text-sky-200 hover:bg-sky-400/15"
                 >
                   <Printer size={16} /> طباعة / PDF
+                </Link>
+                <Link
+                  href={`/dashboard/invoices/${selectedId}/print?lang=en`}
+                  target="_blank"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-400/25 bg-emerald-400/[0.07] px-4 py-3 text-xs font-bold text-emerald-200 hover:bg-emerald-400/15"
+                >
+                  <Printer size={16} /> PDF (English)
                 </Link>
                 <button
                   type="button"
