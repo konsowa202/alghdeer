@@ -26,16 +26,16 @@ const APPROVED_DEFAULT_ITEMS: PriceCatalogItem[] = [
     id: "basic-package",
     category: "المخيم والمرافق",
     nameAr:
-      "الباقة الأساسية شاملة: المخيم ومرافقه كاملة (جلسات داخلية وخارجية وحمامات منفصلة للنساء والرجال) - ألعاب الطاولة بأنواعها - كرة الطائرة - الرماية بالسهام - ركوب الخيل - رحلة الرانجلر والبقي - مأكولات ومشروبات (معجنات - كيك) والمشروبات (الساخنة والباردة والمياه المعدنية)",
+      "الباقة الأساسية شاملة: المخيم ومرافقه كاملة (جلسات داخلية وخارجية وحمامات منفصلة للنساء والرجال) - ألعاب الطاولة بأنواعها - كرة الطائرة - الرماية بالسهام - ركوب الخيل - رحلة الرانجلر والبقي - مأكولات ومشروبات (معجنات - كيك) والمشروبات (الساخنة والباردة والمياه المعدنية) - العشاء (مشويات مشكلة - مقبلات - فواكه مشكلة - مشروبات غازية)",
     nameEn:
-      "Basic Package Includes: Full camp & facilities (indoor & outdoor lounges, separate men's & women's restrooms) - All table games - Volleyball - Archery - Horseback riding - Wrangler & Buggy ride - Food & refreshments (pastries & cake) and hot, cold beverages & mineral water",
+      "Basic Package Includes: Full camp & facilities (indoor & outdoor lounges, separate men's & women's restrooms) - All table games - Volleyball - Archery - Horseback riding - Wrangler & Buggy ride - Food & refreshments (pastries & cake), hot & cold beverages & mineral water - Dinner (mixed grills, appetizers, mixed fruits & soft drinks)",
     unitAr: "باقة",
     unitEn: "package",
     quantity: 1,
     min: 300,
     max: 550,
     sellingPrice: 450,
-    noteAr: "سعر تقريبي للفرد (300 - 550 ر.س حسب عدد الضيوف؛ شاملة الرماية والخيل والرانجلر والبقي)",
+    noteAr: "سعر تقريبي للفرد (300 - 550 ر.س حسب عدد الضيوف؛ شاملة المرافق والأنشطة والضيافة والعشاء)",
   },
   {
     id: "bbq-buffet",

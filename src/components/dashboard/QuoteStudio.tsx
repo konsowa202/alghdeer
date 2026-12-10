@@ -1503,9 +1503,11 @@ export default function QuoteStudio({
                             type="number"
                             min={0.01}
                             step={0.01}
-                            value={item.quantity}
+                            value={item.quantity === 0 ? "" : item.quantity}
+                            placeholder="1"
+                            onWheel={(event) => event.currentTarget.blur()}
                             onChange={(event) =>
-                              updateItem(item.id, "quantity", Number(event.target.value))
+                              updateItem(item.id, "quantity", Number(event.target.value) || 0)
                             }
                             className={`${inputClass} py-2.5`}
                           />
@@ -1543,9 +1545,11 @@ export default function QuoteStudio({
                             type="number"
                             min={0}
                             step={0.01}
-                            value={item.unitPrice}
+                            value={item.unitPrice === 0 ? "" : item.unitPrice}
+                            placeholder="0"
+                            onWheel={(event) => event.currentTarget.blur()}
                             onChange={(event) =>
-                              updateItem(item.id, "unitPrice", Number(event.target.value))
+                              updateItem(item.id, "unitPrice", Number(event.target.value) || 0)
                             }
                             className={`${inputClass} py-2.5 font-bold text-[#e5c979]`}
                           />
@@ -1661,14 +1665,15 @@ export default function QuoteStudio({
                       min={0}
                       max={100}
                       step={0.5}
-                      value={discountPercent}
+                      value={discountPercent === 0 ? "" : discountPercent}
+                      onWheel={(event) => event.currentTarget.blur()}
                       onChange={(event) => {
                         const pct = Math.min(100, Math.max(0, Number(event.target.value) || 0));
                         setDiscountPercent(pct);
                         setNotice("");
                       }}
                       className={inputClass}
-                      placeholder="مثال: 10"
+                      placeholder="0 (مثال: 10)"
                     />
                     {discountPercent > 0 ? (
                       <p className="mt-1.5 text-[11px] font-bold text-[#e5c979]">
@@ -1681,8 +1686,10 @@ export default function QuoteStudio({
                     type="number"
                     min={0}
                     step={0.01}
-                    value={form.discount}
-                    onChange={(event) => update("discount", Number(event.target.value))}
+                    value={form.discount === 0 ? "" : form.discount}
+                    placeholder="0"
+                    onWheel={(event) => event.currentTarget.blur()}
+                    onChange={(event) => update("discount", Number(event.target.value) || 0)}
                     className={inputClass}
                   />
                 )}
@@ -1715,8 +1722,10 @@ export default function QuoteStudio({
                   type="number"
                   min={0}
                   disabled={form.commissionType === "none"}
-                  value={form.commissionValue}
-                  onChange={(event) => update("commissionValue", Number(event.target.value))}
+                  value={form.commissionValue === 0 ? "" : form.commissionValue}
+                  placeholder="0"
+                  onWheel={(event) => event.currentTarget.blur()}
+                  onChange={(event) => update("commissionValue", Number(event.target.value) || 0)}
                   className={`${inputClass} disabled:opacity-35`}
                 />
               </label>
@@ -1727,8 +1736,10 @@ export default function QuoteStudio({
                   min={0}
                   max={100}
                   step={0.01}
-                  value={form.taxRate}
-                  onChange={(event) => update("taxRate", Number(event.target.value))}
+                  value={form.taxRate === 0 ? "" : form.taxRate}
+                  placeholder="0"
+                  onWheel={(event) => event.currentTarget.blur()}
+                  onChange={(event) => update("taxRate", Number(event.target.value) || 0)}
                   className={inputClass}
                 />
               </label>

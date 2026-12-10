@@ -28,6 +28,7 @@ export default function GuestFields({
         inputMode="numeric"
         value={value[key] || ""}
         placeholder="0"
+        onWheel={(e) => e.currentTarget.blur()}
         onChange={(e) => onChange({ ...value, [key]: Math.max(0, Math.floor(Number(e.target.value) || 0)) })}
         className={`${inputClassName} [color-scheme:dark]`}
       />
