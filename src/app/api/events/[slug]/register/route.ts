@@ -4,6 +4,7 @@ import { isSameOriginRequest } from "@/lib/request-guard";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { notifyNewBooking } from "@/lib/notify";
 import { runAfterResponse } from "@/lib/after-response";
+import { syncEventRegistrationToSheet } from "@/lib/google-sheets-sync";
 
 type RouteContext = { params: { slug: string } | Promise<{ slug: string }> };
 
@@ -53,22 +54,25 @@ export async function POST(req: Request, context: RouteContext) {
 
     const { registration, event } = result;
     runAfterResponse(
-      notifyNewBooking({
-        id: registration.id,
-        name: registration.name,
-        phone: registration.phone,
-        email: registration.email,
-        company: `فعالية: ${event.titleAr}`,
-        groupSize: registration.groupSize,
-        notes: registration.notes,
-        preferredAt: registration.eventDate,
-        status: registration.status,
-        source: "website",
-        createdAt: registration.createdAt,
-        history: [{ status: registration.status, at: registration.createdAt }],
-        checkedInCount: 0,
-        checkIns: [],
-      })
+      Promise.allSettled([
+        notifyNewBooking({
+          id: registration.id,
+          name: registration.name,
+          phone: registration.phone,
+          email: registration.email,
+          company: `فعالية: ${event.titleAr}`,
+          groupSize: registration.groupSize,
+          notes: registration.notes,
+          preferredAt: registration.eventDate,
+          status: registration.status,
+          source: "website",
+          createdAt: registration.createdAt,
+          history: [{ status: registration.status, at: registration.createdAt }],
+          checkedInCount: 0,
+          checkIns: [],
+        }),
+        syncEventRegistrationToSheet(event, registration),
+      ])
     );
 
     return NextResponse.json(

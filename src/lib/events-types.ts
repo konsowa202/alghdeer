@@ -39,6 +39,10 @@ export type EventCampaign = {
   descriptionEn: string;
   /** Staff-only internal note (never exposed to public landing or registration form). */
   internalNote: string;
+  /** Optional Google Sheet URL linked to this event (staff-only). */
+  googleSheetUrl?: string;
+  /** Optional Google Apps Script Web App webhook URL for instant real-time sync (staff-only). */
+  googleSheetWebhookUrl?: string;
   /** ISO 8601 date/time of the event. */
   eventDate: string;
   locationAr: string;
@@ -67,8 +71,11 @@ export type EventCampaign = {
   updatedAt: string;
 };
 
-/** Safe public projection (strips staff-only internalNote). */
-export type PublicEventCampaign = Omit<EventCampaign, "internalNote"> & {
+/** Safe public projection (strips staff-only internalNote and Google Sheets links). */
+export type PublicEventCampaign = Omit<
+  EventCampaign,
+  "internalNote" | "googleSheetUrl" | "googleSheetWebhookUrl"
+> & {
   registeredCount: number;
   registeredGuests: number;
   spotsLeft: number | null;

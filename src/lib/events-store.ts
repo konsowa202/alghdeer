@@ -182,6 +182,10 @@ function parseConfigRow(row: DatabaseRow): EventCampaign | null {
     descriptionAr: stripCtrl(cfg.descriptionAr),
     descriptionEn: stripCtrl(cfg.descriptionEn),
     internalNote: stripCtrl(cfg.internalNote),
+    ...(stripCtrl(cfg.googleSheetUrl) ? { googleSheetUrl: stripCtrl(cfg.googleSheetUrl).slice(0, 500) } : {}),
+    ...(stripCtrl(cfg.googleSheetWebhookUrl)
+      ? { googleSheetWebhookUrl: stripCtrl(cfg.googleSheetWebhookUrl).slice(0, 500) }
+      : {}),
     eventDate: new Date(cfg.eventDate || row.preferred_at).toISOString(),
     locationAr: stripCtrl(cfg.locationAr) || "مخيم الغدير — طريق بريمان، جدة",
     locationEn: stripCtrl(cfg.locationEn) || "ALGHDEER Camp — Briman Road, Jeddah",
@@ -473,8 +477,15 @@ function toPublicEvent(
   const registeredGuests = active.reduce((acc, r) => acc + r.groupSize, 0);
   const spotsLeft =
     campaign.capacity > 0 ? Math.max(0, campaign.capacity - registeredGuests) : null;
-  const { internalNote: _hidden, ...publicFields } = campaign;
+  const {
+    internalNote: _hidden,
+    googleSheetUrl: _sheetUrl,
+    googleSheetWebhookUrl: _webhookUrl,
+    ...publicFields
+  } = campaign;
   void _hidden;
+  void _sheetUrl;
+  void _webhookUrl;
   return {
     ...publicFields,
     registeredCount: active.length,
@@ -523,6 +534,8 @@ export type SaveEventCampaignInput = {
   descriptionAr?: string;
   descriptionEn?: string;
   internalNote?: string;
+  googleSheetUrl?: string;
+  googleSheetWebhookUrl?: string;
   eventDate?: string;
   locationAr?: string;
   locationEn?: string;
@@ -571,6 +584,14 @@ export async function saveEventCampaign(
   const pricePerPerson = Number.isFinite(rawPrice) && rawPrice > 0 ? Math.min(100000, Math.round(rawPrice * 100) / 100) : 0;
   const priceNoteAr = stripCtrl(input.priceNoteAr ?? existing?.priceNoteAr ?? "").slice(0, 120);
   const priceNoteEn = stripCtrl(input.priceNoteEn ?? existing?.priceNoteEn ?? "").slice(0, 120);
+  const googleSheetUrl = stripCtrl(
+    input.googleSheetUrl !== undefined ? input.googleSheetUrl : existing?.googleSheetUrl ?? ""
+  ).slice(0, 500);
+  const googleSheetWebhookUrl = stripCtrl(
+    input.googleSheetWebhookUrl !== undefined
+      ? input.googleSheetWebhookUrl
+      : existing?.googleSheetWebhookUrl ?? ""
+  ).slice(0, 500);
 
   const campaign: EventCampaign = {
     id: `${CONFIG_PREFIX}${slug}`,
@@ -582,6 +603,8 @@ export async function saveEventCampaign(
     descriptionAr: stripCtrl(input.descriptionAr ?? existing?.descriptionAr ?? "").slice(0, 1500),
     descriptionEn: stripCtrl(input.descriptionEn ?? existing?.descriptionEn ?? "").slice(0, 1500),
     internalNote: stripCtrl(input.internalNote ?? existing?.internalNote ?? "").slice(0, 1500),
+    ...(googleSheetUrl ? { googleSheetUrl } : {}),
+    ...(googleSheetWebhookUrl ? { googleSheetWebhookUrl } : {}),
     eventDate,
     locationAr: stripCtrl(input.locationAr ?? existing?.locationAr ?? "مخيم الغدير — طريق بريمان، جدة").slice(0, 160),
     locationEn: stripCtrl(input.locationEn ?? existing?.locationEn ?? "ALGHDEER Camp — Briman Road, Jeddah").slice(0, 160),

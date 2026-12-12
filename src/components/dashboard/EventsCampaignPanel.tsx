@@ -14,6 +14,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   Globe,
   Lock,
   MessageCircle,
@@ -50,6 +51,7 @@ import {
 import { matchesNormalizedQuery } from "@/lib/search-normalize";
 import { toDatetimeLocalValue } from "@/lib/format-datetime-local";
 import { formatCreated, formatWhen, StatusBadge, telHref, waHref } from "./booking-shared";
+import GoogleSheetsSyncModal from "./GoogleSheetsSyncModal";
 import TicketPassModal from "./TicketPassModal";
 
 type EditorDraft = {
@@ -181,6 +183,7 @@ export default function EventsCampaignPanel() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | BookingStatus | "checked_in">("all");
   const [ticketModalReg, setTicketModalReg] = useState<EventRegistrationRecord | null>(null);
+  const [sheetsModalOpen, setSheetsModalOpen] = useState(false);
 
   // Campaign Builder modal state
   const [editorOpen, setEditorOpen] = useState(false);
@@ -855,6 +858,14 @@ export default function EventsCampaignPanel() {
                       }`}
                     >
                       {selectedCampaign.isOpen ? "إغلاق التسجيل" : "فتح التسجيل"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSheetsModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
+                    >
+                      <FileSpreadsheet size={14} />
+                      ربط Google Sheets
                     </button>
                     <button
                       type="button"
@@ -1768,6 +1779,16 @@ export default function EventsCampaignPanel() {
         onClose={() => setTicketModalReg(null)}
         onBookingUpdated={() => void loadData()}
       />
+
+      {/* Google Sheets Auto-Sync Modal */}
+      {selectedCampaign ? (
+        <GoogleSheetsSyncModal
+          eventSlug={selectedCampaign.slug}
+          eventTitle={selectedCampaign.titleAr}
+          open={sheetsModalOpen}
+          onClose={() => setSheetsModalOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

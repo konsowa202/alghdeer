@@ -14,6 +14,8 @@ import { normalizePhone } from "@/lib/customers";
 import { cleanBreakdown, guestTotal } from "@/lib/guests";
 import { isSameOriginRequest } from "@/lib/request-guard";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
+import { runAfterResponse } from "@/lib/after-response";
+import { syncEventBookingById } from "@/lib/google-sheets-sync";
 
 const STATUSES: BookingStatus[] = [
   "pending",
@@ -180,6 +182,10 @@ export async function PATCH(
       }
     }
 
+    if (updated.id.startsWith("EVT-")) {
+      runAfterResponse(syncEventBookingById(updated.id, guard.staff.accessToken));
+    }
+
     return NextResponse.json({ ok: true, booking: updated, syncedInvoiceCount });
   }
 
@@ -191,6 +197,9 @@ export async function PATCH(
   const updated = await updateBookingStatus(id, status, guard.staff.accessToken);
   if (!updated) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+  if (updated.id.startsWith("EVT-")) {
+    runAfterResponse(syncEventBookingById(updated.id, guard.staff.accessToken));
   }
   return NextResponse.json({ ok: true, booking: updated });
 }
