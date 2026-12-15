@@ -9,6 +9,7 @@ import {
   CalendarDays,
   CheckCircle2,
   ChevronDown,
+  Copy,
   FileCheck2,
   FileText,
   GripVertical,
@@ -530,44 +531,101 @@ export default function QuoteStudio({
     setAiMessage("");
   }
 
-  function linkBooking(booking: BookingRecord) {
+  function duplicateAsNewQuote() {
+    const prevNumber = invoiceNumber;
+    setSelectedId(null);
+    setInvoiceNumber("");
     setForm((current) => ({
       ...current,
+      status: "draft",
+      bookingId: null,
+    }));
+    setNotice(
+      prevNumber
+        ? `تم إنشاء نسخة جديدة من ${prevNumber} — سيصدر لها رقم فاتورة جديد مستقل عند الحفظ بدون تعديل الفاتورة الأصلية.`
+        : "تم فتح نسخة جديدة مستقلة."
+    );
+  }
+
+  function isDifferentClientFromOpenInvoice(nextName: string, nextPhone: string): boolean {
+    if (!selectedId) return false;
+    const saved = invoices.find((inv) => inv.id === selectedId);
+    const currentPhone = normalizePhone(saved?.customerPhone || form.customerPhone || "");
+    const incomingPhone = normalizePhone(nextPhone || "");
+    if (currentPhone && incomingPhone) {
+      return currentPhone !== incomingPhone;
+    }
+    const currentName = (saved?.customerName || form.customerName || "").trim();
+    const incomingName = (nextName || "").trim();
+    if (currentName && incomingName) {
+      return currentName !== incomingName;
+    }
+    return false;
+  }
+
+  function linkBooking(booking: BookingRecord) {
+    const incomingPhone = booking.phone === "—" ? "" : booking.phone;
+    const switchedClient = isDifferentClientFromOpenInvoice(booking.name, incomingPhone);
+    const prevNumber = invoiceNumber;
+    if (switchedClient) {
+      setSelectedId(null);
+      setInvoiceNumber("");
+    }
+    setForm((current) => ({
+      ...current,
+      status: switchedClient ? "draft" : current.status,
       bookingId: booking.id,
       customerName: booking.name,
-      customerPhone: booking.phone === "—" ? "" : booking.phone,
+      customerPhone: incomingPhone,
       customerEmail: booking.email || "",
       company: booking.company === "—" ? "" : booking.company,
       eventAt: booking.preferredAt,
       guestCount: booking.groupSize,
       guestBreakdown: booking.guestBreakdown ?? null,
-      notes: current.notes || booking.notes,
-    }));
-    setClientSearch("");
-    setPickerOpen(false);
-    setNotice(`تم ربط بيانات الحجز ${booking.id} (${booking.name}).`);
-  }
-
-  function selectCustomer(customer: CustomerProfile) {
-    const latestBooking = customer.bookings[0] || null;
-    setForm((current) => ({
-      ...current,
-      bookingId: latestBooking ? latestBooking.id : null,
-      customerName: customer.name === "عميل بدون اسم" ? current.customerName : customer.name,
-      customerPhone: customer.phone,
-      customerEmail: customer.email || current.customerEmail,
-      company: customer.company || current.company,
-      eventAt: latestBooking?.preferredAt || current.eventAt,
-      guestCount: latestBooking?.groupSize || current.guestCount,
-      guestBreakdown: latestBooking?.guestBreakdown ?? current.guestBreakdown,
-      notes: current.notes || latestBooking?.notes || "",
+      notes: switchedClient ? booking.notes : current.notes || booking.notes,
     }));
     setClientSearch("");
     setPickerOpen(false);
     setNotice(
-      latestBooking
-        ? `تم اختيار العميل ${customer.name} وربطه بأحدث حجز (${latestBooking.id}).`
-        : `تم تعبئة بيانات العميل ${customer.name} (${customer.phone}).`
+      switchedClient
+        ? `تم فتح مسودة جديدة برقم فاتورة مستقل للعميل "${booking.name}" (${booking.id}) حفاظًا على الفاتورة المحفوظة ${prevNumber} من الكتابة فوقها.`
+        : `تم ربط بيانات الحجز ${booking.id} (${booking.name}).`
+    );
+  }
+
+  function selectCustomer(customer: CustomerProfile) {
+    const latestBooking = customer.bookings[0] || null;
+    const incomingName = customer.name === "عميل بدون اسم" ? "" : customer.name;
+    const switchedClient = isDifferentClientFromOpenInvoice(incomingName, customer.phone);
+    const prevNumber = invoiceNumber;
+    if (switchedClient) {
+      setSelectedId(null);
+      setInvoiceNumber("");
+    }
+    setForm((current) => ({
+      ...current,
+      status: switchedClient ? "draft" : current.status,
+      bookingId: latestBooking ? latestBooking.id : null,
+      customerName: incomingName || current.customerName,
+      customerPhone: customer.phone,
+      customerEmail: customer.email || (switchedClient ? "" : current.customerEmail),
+      company: customer.company || (switchedClient ? "" : current.company),
+      eventAt: latestBooking?.preferredAt || (switchedClient ? null : current.eventAt),
+      guestCount: latestBooking?.groupSize || (switchedClient ? 1 : current.guestCount),
+      guestBreakdown:
+        latestBooking?.guestBreakdown ?? (switchedClient ? null : current.guestBreakdown),
+      notes: switchedClient
+        ? latestBooking?.notes || ""
+        : current.notes || latestBooking?.notes || "",
+    }));
+    setClientSearch("");
+    setPickerOpen(false);
+    setNotice(
+      switchedClient
+        ? `تم فتح مسودة جديدة برقم فاتورة مستقل للعميل "${customer.name}" حفاظًا على الفاتورة المحفوظة ${prevNumber} من الكتابة فوقها.`
+        : latestBooking
+          ? `تم اختيار العميل ${customer.name} وربطه بأحدث حجز (${latestBooking.id}).`
+          : `تم تعبئة بيانات العميل ${customer.name} (${customer.phone}).`
     );
   }
 
@@ -989,11 +1047,32 @@ export default function QuoteStudio({
                 </span>
               ) : null}
               {invoiceNumber ? (
-                <span className="mr-auto font-mono text-xs text-[#d4b458]" dir="ltr">
-                  {invoiceNumber}
-                </span>
+                <div className="mr-auto flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs text-[#d4b458]" dir="ltr">
+                    {invoiceNumber}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={duplicateAsNewQuote}
+                    title="إنشاء نسخة جديدة برقم فاتورة مستقل بدون تعديل هذه الفاتورة"
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[10px] font-bold text-white/75 hover:border-[#cba135]/40 hover:text-[#e5c979]"
+                  >
+                    <Copy size={11} /> نسخ كفاتورة جديدة
+                  </button>
+                </div>
               ) : null}
             </div>
+
+            {selectedId && invoiceNumber ? (
+              <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2 text-[11px] text-amber-200/90">
+                <AlertTriangle size={14} className="shrink-0 text-amber-300" />
+                <span>
+                  أنت تعدّل الفاتورة المحفوظة <strong dir="ltr">{invoiceNumber}</strong> — لو اخترت
+                  عميلاً مختلفاً من البحث أدناه سيتم فتح <strong>فاتورة جديدة برقم مستقل</strong>{" "}
+                  تلقائيًا حفاظًا على هذه الفاتورة.
+                </span>
+              </div>
+            ) : null}
 
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {/* Searchable Customer & Booking Combobox */}
