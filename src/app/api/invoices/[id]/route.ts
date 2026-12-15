@@ -34,18 +34,34 @@ export async function PATCH(
   if (!isSameOriginRequest(req)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const { id } = await Promise.resolve(context.params);
   if (!UUID_RE.test(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const limit = rateLimit(`invoices:${staff.userId}`, 90, 10 * 60 * 1000);
+  const limit = rateLimit(`invoices:${staff.userId}`, 300, 10 * 60 * 1000);
   if (!limit.ok) return NextResponse.json({ error: "طلبات كثيرة. حاول بعد قليل." }, { status: 429 });
   try {
     const body = await req.json() as Record<string, unknown>;
     const input = normalizeInvoiceInput(body);
-    if (input.customerName.length < 2 || input.items.length === 0) {
+    const isDraft = input.status === "draft";
+    if (input.customerName.length < 2) {
+      if (isDraft) {
+        input.customerName =
+          input.company.trim().length >= 2
+            ? input.company.trim()
+            : input.customerPhone.trim().length >= 2
+              ? input.customerPhone.trim()
+              : "مسودة عرض سعر";
+      } else {
+        return NextResponse.json({ error: "اسم العميل وبند واحد على الأقل مطلوبان." }, { status: 400 });
+      }
+    }
+    if (!isDraft && input.items.length === 0) {
       return NextResponse.json({ error: "اسم العميل وبند واحد على الأقل مطلوبان." }, { status: 400 });
     }
     if (input.customerEmail && !isEmailValid(input.customerEmail)) {
-      return NextResponse.json({ error: "صيغة البريد الإلكتروني غير صحيحة." }, { status: 400 });
+      if (!isDraft) {
+        return NextResponse.json({ error: "صيغة البريد الإلكتروني غير صحيحة." }, { status: 400 });
+      }
+      input.customerEmail = "";
     }
-    if (input.status !== "draft" && input.items.some((item) => item.unitPrice <= 0 || item.needsReview)) {
+    if (!isDraft && input.items.some((item) => item.unitPrice <= 0 || item.needsReview)) {
       return NextResponse.json({ error: "راجع الأسعار والبنود المعلّمة قبل الاعتماد أو الإصدار." }, { status: 400 });
     }
     const invoice = await updateInvoice(id, input, staff.accessToken);

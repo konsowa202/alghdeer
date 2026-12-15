@@ -4,9 +4,12 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   Edit3,
   FileText,
+  GripVertical,
   Languages,
   Plus,
   RefreshCw,
@@ -51,6 +54,8 @@ export default function PriceCatalogPanel() {
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
 
   // Modal state for adding / editing full details
   const [modalOpen, setModalOpen] = useState(false);
@@ -225,7 +230,9 @@ export default function PriceCatalogPanel() {
     const next =
       editingIndex !== null
         ? items.map((row, idx) => (idx === editingIndex ? finalItem : row))
-        : [finalItem, ...items];
+        : items[0]?.id === "basic-package"
+          ? [items[0], finalItem, ...items.slice(1)]
+          : [finalItem, ...items];
     setModalOpen(false);
     await persistItems(
       next,
@@ -233,6 +240,27 @@ export default function PriceCatalogPanel() {
         ? `تم تحديث البند «${finalItem.nameAr}» وربطه بالذكاء الاصطناعي فورًا.`
         : `تمت إضافة البند «${finalItem.nameAr}» إلى قائمة الأسعار والذكاء الاصطناعي.`
     );
+  }
+
+  async function reorderById(sourceId: string, targetId: string) {
+    if (!sourceId || !targetId || sourceId === targetId) return;
+    const fromIdx = items.findIndex((i) => i.id === sourceId);
+    const toIdx = items.findIndex((i) => i.id === targetId);
+    if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return;
+    const next = [...items];
+    const [moved] = next.splice(fromIdx, 1);
+    if (!moved) return;
+    next.splice(toIdx, 0, moved);
+    setItems(next);
+    await persistItems(next, "تم تحديث ترتيب البنود وحفظه تلقائيًا في قائمة الفواتير.");
+  }
+
+  async function moveByStep(itemId: string, delta: -1 | 1) {
+    const visibleIds = filtered.map((i) => i.id);
+    const visiblePos = visibleIds.indexOf(itemId);
+    const targetVisiblePos = visiblePos + delta;
+    if (visiblePos < 0 || targetVisiblePos < 0 || targetVisiblePos >= visibleIds.length) return;
+    await reorderById(itemId, visibleIds[targetVisiblePos]!);
   }
 
   async function deleteItem(item: PriceCatalogItem) {
@@ -451,29 +479,99 @@ export default function PriceCatalogPanel() {
             <p className="text-xs text-white/50">لا توجد بنود مطابقة للبحث أو التصنيف.</p>
           </div>
         ) : (
-          filtered.map((item) => (
+          filtered.map((item, filteredIdx) => {
+            const isDragging = dragId === item.id;
+            const isDragOver = dragOverId === item.id && dragId !== null && dragId !== item.id;
+            return (
             <div
               key={item.id}
-              className="rounded-2xl border border-white/[0.08] bg-[#111319] p-4 hover:border-white/15 transition-colors"
+              onDragOver={(e) => {
+                if (!dragId) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (dragOverId !== item.id) setDragOverId(item.id);
+              }}
+              onDragLeave={() => {
+                if (dragOverId === item.id) setDragOverId(null);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const source = dragId || e.dataTransfer.getData("text/plain");
+                setDragId(null);
+                setDragOverId(null);
+                if (source && source !== item.id) {
+                  void reorderById(source, item.id);
+                }
+              }}
+              className={`rounded-2xl border bg-[#111319] p-4 transition-all ${
+                isDragOver
+                  ? "border-[#cba135] bg-[#cba135]/[0.08] ring-1 ring-[#cba135]/40"
+                  : isDragging
+                    ? "border-[#cba135]/40 opacity-50"
+                    : "border-white/[0.08] hover:border-white/15"
+              }`}
             >
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-center">
-                {/* Item Info */}
-                <div className="lg:col-span-5 space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full border border-[#cba135]/25 bg-[#cba135]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#e5c979]">
-                      {item.category}
+                {/* Drag Handle + Order Controls + Item Info */}
+                <div className="lg:col-span-5 flex items-start gap-3">
+                  <div className="flex flex-col items-center gap-1 pt-0.5 shrink-0">
+                    <span
+                      draggable
+                      title="اسحب لتحريك وترتيب البند"
+                      onDragStart={(e) => {
+                        setDragId(item.id);
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", item.id);
+                      }}
+                      onDragEnd={() => {
+                        setDragId(null);
+                        setDragOverId(null);
+                      }}
+                      className="flex h-7 w-7 cursor-grab active:cursor-grabbing items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/45 hover:border-[#cba135]/45 hover:text-[#e5c979]"
+                    >
+                      <GripVertical size={15} />
                     </span>
-                    <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] text-white/55">
-                      الوحدة: {item.unitAr} / {item.unitEn}
-                    </span>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        disabled={saving || filteredIdx === 0}
+                        onClick={() => void moveByStep(item.id, -1)}
+                        title="تحريك للأعلى"
+                        className="rounded-md border border-white/10 bg-white/[0.03] p-1 text-white/50 hover:border-[#cba135]/40 hover:text-[#e5c979] disabled:opacity-25"
+                      >
+                        <ArrowUp size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={saving || filteredIdx === filtered.length - 1}
+                        onClick={() => void moveByStep(item.id, 1)}
+                        title="تحريك للأسفل"
+                        className="rounded-md border border-white/10 bg-white/[0.03] p-1 text-white/50 hover:border-[#cba135]/40 hover:text-[#e5c979] disabled:opacity-25"
+                      >
+                        <ArrowDown size={11} />
+                      </button>
+                    </div>
                   </div>
-                  <h3 className="text-sm font-black text-white">{item.nameAr}</h3>
-                  <p dir="ltr" className="text-xs text-white/45 text-right">
-                    {item.nameEn}
-                  </p>
-                  {item.noteAr ? (
-                    <p className="text-[11px] text-amber-200/70">{item.noteAr}</p>
-                  ) : null}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] font-bold text-white/55">
+                        #{filteredIdx + 1}
+                      </span>
+                      <span className="rounded-full border border-[#cba135]/25 bg-[#cba135]/10 px-2.5 py-0.5 text-[10px] font-bold text-[#e5c979]">
+                        {item.category}
+                      </span>
+                      <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] text-white/55">
+                        الوحدة: {item.unitAr} / {item.unitEn}
+                      </span>
+                    </div>
+                    <h3 className="text-sm font-black text-white">{item.nameAr}</h3>
+                    <p dir="ltr" className="text-xs text-white/45 text-right">
+                      {item.nameEn}
+                    </p>
+                    {item.noteAr ? (
+                      <p className="text-[11px] text-amber-200/70">{item.noteAr}</p>
+                    ) : null}
+                  </div>
                 </div>
 
                 {/* Inline Editable Prices */}
@@ -488,6 +586,7 @@ export default function PriceCatalogPanel() {
                       step="any"
                       value={item.min ?? ""}
                       placeholder="—"
+                      onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) => updateInlineField(item.id, "min", e.target.value)}
                       className="w-full rounded-xl border border-white/10 bg-black/35 px-2.5 py-2 text-xs font-bold text-white placeholder:text-white/25 focus:border-[#cba135] focus:outline-none"
                     />
@@ -502,6 +601,7 @@ export default function PriceCatalogPanel() {
                       step="any"
                       value={item.max ?? ""}
                       placeholder="—"
+                      onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) => updateInlineField(item.id, "max", e.target.value)}
                       className="w-full rounded-xl border border-white/10 bg-black/35 px-2.5 py-2 text-xs font-bold text-white placeholder:text-white/25 focus:border-[#cba135] focus:outline-none"
                     />
@@ -520,6 +620,7 @@ export default function PriceCatalogPanel() {
                           ? formatSar((item.min + item.max) / 2)
                           : "اختياري"
                       }
+                      onWheel={(e) => e.currentTarget.blur()}
                       onChange={(e) => updateInlineField(item.id, "sellingPrice", e.target.value)}
                       className="w-full rounded-xl border border-[#cba135]/35 bg-[#cba135]/[0.07] px-2.5 py-2 text-xs font-black text-[#f1d17c] placeholder:text-white/25 focus:border-[#cba135] focus:outline-none"
                     />
@@ -547,7 +648,8 @@ export default function PriceCatalogPanel() {
                 </div>
               </div>
             </div>
-          ))
+            );
+          })
         )}
       </div>
 

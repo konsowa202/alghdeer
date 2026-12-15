@@ -156,6 +156,52 @@ function roundMoneyLocal(value: number) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+const AUTOSAVE_STORAGE_KEY = "alghdeer_quote_autosave_v1";
+
+function formFingerprint(f: InvoiceInput): string {
+  return JSON.stringify({
+    bookingId: f.bookingId ?? null,
+    customerName: f.customerName,
+    customerPhone: f.customerPhone,
+    customerEmail: f.customerEmail,
+    company: f.company,
+    eventAt: f.eventAt ?? null,
+    guestCount: f.guestCount,
+    guestBreakdown: f.guestBreakdown ?? null,
+    items: f.items,
+    discount: f.discount,
+    commissionType: f.commissionType,
+    commissionValue: f.commissionValue,
+    showCommission: f.showCommission,
+    taxRate: f.taxRate,
+    notes: f.notes,
+  });
+}
+
+function hasMeaningfulDraftContent(f: InvoiceInput): boolean {
+  return (
+    f.customerName.trim().length > 0 ||
+    f.company.trim().length > 0 ||
+    f.customerPhone.trim().length > 0 ||
+    f.customerEmail.trim().length > 0 ||
+    f.notes.trim().length > 0 ||
+    f.items.length > 0 ||
+    Boolean(f.bookingId)
+  );
+}
+
+function formatAutoSaveTime(date: Date): string {
+  try {
+    return date.toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+  } catch {
+    return "";
+  }
+}
+
 function detectDiscountState(discount: number, subtotal: number): { mode: "percent" | "fixed"; percent: number } {
   if (!discount || discount <= 0 || !subtotal || subtotal <= 0) {
     return { mode: "percent", percent: 0 };
@@ -203,10 +249,20 @@ export default function QuoteStudio({
   const [translatingKeys, setTranslatingKeys] = useState<Record<string, boolean>>({});
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string>("");
   const pickerRef = useRef<HTMLDivElement>(null);
   const dragAllowedIdRef = useRef<string | null>(null);
   const translateTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const translateControllersRef = useRef<Record<string, AbortController>>({});
+  const selectedIdRef = useRef<string | null>(null);
+  const lastSavedFingerprintRef = useRef<string>(formFingerprint(emptyDraft()));
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoSaveInFlightRef = useRef<boolean>(false);
+  const pendingAutoSaveRef = useRef<boolean>(false);
+  const manualSavingRef = useRef<boolean>(false);
+  const loadingRef = useRef<boolean>(true);
+  const latestEffectiveFormRef = useRef<InvoiceInput>(emptyDraft());
 
   const rawSubtotal = useMemo(
     () =>
@@ -229,11 +285,163 @@ export default function QuoteStudio({
     [form, effectiveDiscount]
   );
 
+  selectedIdRef.current = selectedId;
+  manualSavingRef.current = saving !== null;
+  loadingRef.current = loading;
+  latestEffectiveFormRef.current = effectiveForm;
+
   const totals = useMemo(() => invoiceTotals(effectiveForm), [effectiveForm]);
   const customers = useMemo(
     () => buildCustomerProfiles(bookings, invoices),
     [bookings, invoices]
   );
+
+  function clearLocalDraftBackup() {
+    try {
+      window.localStorage.removeItem(AUTOSAVE_STORAGE_KEY);
+    } catch {}
+  }
+
+  function buildAutoSavePayload(currentForm: InvoiceInput) {
+    const existingId = selectedIdRef.current;
+    const targetStatus: InvoiceStatus = existingId ? currentForm.status : "draft";
+    if (
+      targetStatus !== "draft" &&
+      (currentForm.customerName.trim().length < 2 ||
+        currentForm.items.length === 0 ||
+        currentForm.items.some(
+          (item) =>
+            item.unitPrice <= 0 || item.needsReview || (!item.descriptionAr && !item.descriptionEn)
+        ))
+    ) {
+      return null;
+    }
+    const safeName =
+      currentForm.customerName.trim().length >= 2
+        ? currentForm.customerName.trim()
+        : currentForm.company.trim().length >= 2
+          ? currentForm.company.trim()
+          : currentForm.customerPhone.trim().length >= 2
+            ? currentForm.customerPhone.trim()
+            : "مسودة عرض سعر";
+    return {
+      ...currentForm,
+      customerName: safeName,
+      status: targetStatus,
+      eventAt: currentForm.eventAt ? new Date(currentForm.eventAt).toISOString() : null,
+    };
+  }
+
+  async function runAutoSave(keepalive = false) {
+    if (loadingRef.current || manualSavingRef.current) return;
+    const currentForm = latestEffectiveFormRef.current;
+    const fp = formFingerprint(currentForm);
+    if (fp === lastSavedFingerprintRef.current) return;
+    if (!hasMeaningfulDraftContent(currentForm)) return;
+
+    const payload = buildAutoSavePayload(currentForm);
+    if (!payload) return;
+
+    if (autoSaveInFlightRef.current) {
+      pendingAutoSaveRef.current = true;
+      return;
+    }
+
+    autoSaveInFlightRef.current = true;
+    pendingAutoSaveRef.current = false;
+    if (!keepalive) setAutoSaveState("saving");
+
+    const targetId = selectedIdRef.current;
+    try {
+      const response = await fetch(targetId ? `/api/invoices/${targetId}` : "/api/invoices", {
+        method: targetId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        keepalive,
+      });
+      if (!response.ok) {
+        if (!keepalive) setAutoSaveState("error");
+        return;
+      }
+      const data = (await response.json()) as { invoice?: InvoiceRecord };
+      if (data.invoice) {
+        const saved = data.invoice;
+        selectedIdRef.current = saved.id;
+        lastSavedFingerprintRef.current = fp;
+        clearLocalDraftBackup();
+        if (!keepalive) {
+          setSelectedId(saved.id);
+          setInvoiceNumber(saved.invoiceNumber);
+          setInvoices((current) => [saved, ...current.filter((row) => row.id !== saved.id)]);
+          setAutoSaveState("saved");
+          setLastAutoSavedAt(formatAutoSaveTime(new Date()));
+        }
+      }
+    } catch {
+      if (!keepalive) setAutoSaveState("error");
+    } finally {
+      autoSaveInFlightRef.current = false;
+      if (pendingAutoSaveRef.current && !keepalive) {
+        pendingAutoSaveRef.current = false;
+        void runAutoSave(false);
+      }
+    }
+  }
+
+  const runAutoSaveRef = useRef(runAutoSave);
+  runAutoSaveRef.current = runAutoSave;
+
+  // Debounced Auto-Save + instant local backup on every edit
+  useEffect(() => {
+    if (loading) return;
+    const fp = formFingerprint(effectiveForm);
+    if (fp === lastSavedFingerprintRef.current) return;
+    if (!hasMeaningfulDraftContent(effectiveForm)) return;
+
+    try {
+      window.localStorage.setItem(
+        AUTOSAVE_STORAGE_KEY,
+        JSON.stringify({
+          form: effectiveForm,
+          selectedId,
+          invoiceNumber,
+          discountMode,
+          discountPercent,
+          ts: Date.now(),
+        })
+      );
+    } catch {}
+
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    autoSaveTimerRef.current = setTimeout(() => {
+      void runAutoSaveRef.current(false);
+    }, 900);
+
+    return () => {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    };
+  }, [effectiveForm, loading, selectedId, invoiceNumber, discountMode, discountPercent]);
+
+  // Flush pending changes immediately when navigating away or closing tab
+  useEffect(() => {
+    const flushNow = () => {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+      void runAutoSaveRef.current(true);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") flushNow();
+    };
+    window.addEventListener("pagehide", flushNow);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flushNow);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      flushNow();
+    };
+  }, []);
 
   useEffect(() => {
     if (discountMode === "percent" && form.discount !== effectiveDiscount) {
@@ -284,15 +492,20 @@ export default function QuoteStudio({
         const booking = bookingRows.find((row) => row.id === initialBookingId);
         const existingInvoice = invoiceRows.find((row) => row.id === initialInvoiceId);
         if (existingInvoice) {
+          const loadedForm = fromInvoice(existingInvoice);
+          selectedIdRef.current = existingInvoice.id;
+          lastSavedFingerprintRef.current = formFingerprint(loadedForm);
           setSelectedId(existingInvoice.id);
           setInvoiceNumber(existingInvoice.invoiceNumber);
-          setForm(fromInvoice(existingInvoice));
+          setForm(loadedForm);
           const detected = detectDiscountState(existingInvoice.discount, existingInvoice.subtotal);
           setDiscountMode(detected.mode);
           setDiscountPercent(detected.percent);
           setPrompt(existingInvoice.notes);
+          setAutoSaveState("saved");
+          setLastAutoSavedAt(formatAutoSaveTime(new Date(existingInvoice.updatedAt)));
         } else if (booking) {
-          setForm({
+          const bookedForm: InvoiceInput = {
             ...emptyDraft(),
             bookingId: booking.id,
             customerName: booking.name,
@@ -304,7 +517,9 @@ export default function QuoteStudio({
             guestBreakdown: booking.guestBreakdown ?? null,
             notes: booking.notes,
             items: [],
-          });
+          };
+          lastSavedFingerprintRef.current = "";
+          setForm(bookedForm);
           setPrompt(
             booking.notes || `حجز لعدد ${booking.groupSize} شخص بتاريخ ${formatDateTime(booking.preferredAt)}`
           );
@@ -312,6 +527,7 @@ export default function QuoteStudio({
           const profiles = buildCustomerProfiles(bookingRows, invoiceRows);
           const phoneKey = normalizePhone(initialPhone);
           const matchedProfile = profiles.find((p) => p.phone === phoneKey);
+          lastSavedFingerprintRef.current = "";
           setForm({
             ...emptyDraft(),
             customerName: matchedProfile?.name || "",
@@ -319,6 +535,29 @@ export default function QuoteStudio({
             customerEmail: matchedProfile?.email || "",
             company: matchedProfile?.company || "",
           });
+        } else {
+          // Recover any unsaved local draft (e.g. accidental tab close before server response)
+          try {
+            const raw = window.localStorage.getItem(AUTOSAVE_STORAGE_KEY);
+            if (raw) {
+              const cached = JSON.parse(raw) as {
+                form?: InvoiceInput;
+                selectedId?: string | null;
+                invoiceNumber?: string;
+                discountMode?: "percent" | "fixed";
+                discountPercent?: number;
+                ts?: number;
+              };
+              const fresh = cached?.ts && Date.now() - cached.ts < 24 * 60 * 60 * 1000;
+              if (fresh && cached.form && !cached.selectedId && hasMeaningfulDraftContent(cached.form)) {
+                lastSavedFingerprintRef.current = "";
+                setForm(cached.form);
+                if (cached.discountMode) setDiscountMode(cached.discountMode);
+                if (typeof cached.discountPercent === "number") setDiscountPercent(cached.discountPercent);
+                setNotice("تم استرجاع آخر مسودة غير محفوظة تلقائيًا.");
+              }
+            }
+          } catch {}
         }
       })
       .catch((reason: Error) => {
@@ -500,12 +739,19 @@ export default function QuoteStudio({
   }
 
   function selectInvoice(invoice: InvoiceRecord) {
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    const loadedForm = fromInvoice(invoice);
+    selectedIdRef.current = invoice.id;
+    lastSavedFingerprintRef.current = formFingerprint(loadedForm);
+    clearLocalDraftBackup();
     setSelectedId(invoice.id);
     setInvoiceNumber(invoice.invoiceNumber);
-    setForm(fromInvoice(invoice));
+    setForm(loadedForm);
     const detected = detectDiscountState(invoice.discount, invoice.subtotal);
     setDiscountMode(detected.mode);
     setDiscountPercent(detected.percent);
+    setAutoSaveState("saved");
+    setLastAutoSavedAt(formatAutoSaveTime(new Date(invoice.updatedAt)));
     setPrompt("");
     setAiHistory([]);
     setAiMessage("");
@@ -517,11 +763,18 @@ export default function QuoteStudio({
   }
 
   function newQuote() {
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+    const fresh = emptyDraft();
+    selectedIdRef.current = null;
+    lastSavedFingerprintRef.current = formFingerprint(fresh);
+    clearLocalDraftBackup();
     setSelectedId(null);
     setInvoiceNumber("");
-    setForm(emptyDraft());
+    setForm(fresh);
     setDiscountMode("percent");
     setDiscountPercent(0);
+    setAutoSaveState("idle");
+    setLastAutoSavedAt("");
     setPrompt("");
     setAiHistory([]);
     setClientSearch("");
@@ -532,9 +785,13 @@ export default function QuoteStudio({
   }
 
   function duplicateAsNewQuote() {
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
     const prevNumber = invoiceNumber;
+    selectedIdRef.current = null;
+    lastSavedFingerprintRef.current = "";
     setSelectedId(null);
     setInvoiceNumber("");
+    setAutoSaveState("idle");
     setForm((current) => ({
       ...current,
       status: "draft",
@@ -542,7 +799,7 @@ export default function QuoteStudio({
     }));
     setNotice(
       prevNumber
-        ? `تم إنشاء نسخة جديدة من ${prevNumber} — سيصدر لها رقم فاتورة جديد مستقل عند الحفظ بدون تعديل الفاتورة الأصلية.`
+        ? `تم إنشاء نسخة جديدة من ${prevNumber} — سيصدر لها رقم فاتورة جديد مستقل تلقائيًا بدون تعديل الفاتورة الأصلية.`
         : "تم فتح نسخة جديدة مستقلة."
     );
   }
@@ -568,8 +825,12 @@ export default function QuoteStudio({
     const switchedClient = isDifferentClientFromOpenInvoice(booking.name, incomingPhone);
     const prevNumber = invoiceNumber;
     if (switchedClient) {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+      selectedIdRef.current = null;
+      lastSavedFingerprintRef.current = "";
       setSelectedId(null);
       setInvoiceNumber("");
+      setAutoSaveState("idle");
     }
     setForm((current) => ({
       ...current,
@@ -599,8 +860,12 @@ export default function QuoteStudio({
     const switchedClient = isDifferentClientFromOpenInvoice(incomingName, customer.phone);
     const prevNumber = invoiceNumber;
     if (switchedClient) {
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+      selectedIdRef.current = null;
+      lastSavedFingerprintRef.current = "";
       setSelectedId(null);
       setInvoiceNumber("");
+      setAutoSaveState("idle");
     }
     setForm((current) => ({
       ...current,
@@ -793,10 +1058,17 @@ export default function QuoteStudio({
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "تعذر حفظ الفاتورة");
       const invoice = data.invoice as InvoiceRecord;
+      const savedForm = fromInvoice(invoice);
+      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
+      selectedIdRef.current = invoice.id;
+      lastSavedFingerprintRef.current = formFingerprint(savedForm);
+      clearLocalDraftBackup();
       setInvoices((current) => [invoice, ...current.filter((row) => row.id !== invoice.id)]);
       setSelectedId(invoice.id);
       setInvoiceNumber(invoice.invoiceNumber);
-      setForm(fromInvoice(invoice));
+      setForm(savedForm);
+      setAutoSaveState("saved");
+      setLastAutoSavedAt(formatAutoSaveTime(new Date()));
       setNotice(
         status === "draft"
           ? "تم حفظ المسودة."
@@ -906,16 +1178,33 @@ export default function QuoteStudio({
                     : "حلّل رسالة العميل"}
                 </h2>
               </div>
-              <div className="flex items-center gap-2">
-                {form.items.length > 0 ? (
-                  <span className="rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
-                    وضع التحديث المستمر (يحفظ الـ {form.items.length} بنود الحالية)
+              <div className="flex flex-wrap items-center gap-2">
+                {autoSaveState === "saving" ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#cba135]/35 bg-[#cba135]/10 px-2.5 py-1 text-[10px] font-bold text-[#e5c979]">
+                    <RefreshCw size={11} className="animate-spin" />
+                    جاري الحفظ التلقائي…
+                  </span>
+                ) : autoSaveState === "saved" ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                    <CheckCircle2 size={11} />
+                    تم الحفظ تلقائيًا {lastAutoSavedAt ? `(${lastAutoSavedAt})` : ""}
+                  </span>
+                ) : autoSaveState === "error" ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-[10px] font-bold text-amber-200">
+                    <AlertTriangle size={11} />
+                    محفوظ محليًا (سيُعاد الحفظ تلقائيًا)
                   </span>
                 ) : (
-                  <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] text-white/35">
-                    لا يحفظ تلقائيًا
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-500/[0.06] px-2.5 py-1 text-[10px] font-bold text-emerald-300/80">
+                    <CheckCircle2 size={11} />
+                    الحفظ التلقائي مفعّل
                   </span>
                 )}
+                {form.items.length > 0 ? (
+                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[10px] font-bold text-white/60">
+                    {form.items.length} بنود
+                  </span>
+                ) : null}
               </div>
             </div>
             <textarea
