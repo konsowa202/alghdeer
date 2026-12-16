@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import type { BookingRecord, BookingStatus } from "@/lib/bookings-types";
 import { BOOKING_STATUS_LABELS } from "@/lib/bookings-types";
+import type { InvoiceRecord } from "@/lib/invoices-types";
 import { matchesNormalizedQuery } from "@/lib/search-normalize";
 import { formatDateTime, riyadhLocalToIso } from "@/lib/format-date";
 import type { GuestBreakdown } from "@/lib/guests";
@@ -94,6 +95,7 @@ export type ActiveEventOption = {
 export function useBookingsController() {
   const [rows, setRows] = useState<BookingRecord[]>([]);
   const [drafts, setDrafts] = useState<BookingRecord[]>([]);
+  const [invoices, setInvoices] = useState<InvoiceRecord[]>([]);
   const [activeEvents, setActiveEvents] = useState<ActiveEventOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -133,7 +135,7 @@ export function useBookingsController() {
     inFlightRef.current = true;
     setLoadError("");
     try {
-      const [res, draftsRes, eventsRes] = await Promise.all([
+      const [res, draftsRes, eventsRes, invoicesRes] = await Promise.all([
         fetch("/api/bookings", {
           credentials: "include",
           cache: "no-store",
@@ -143,6 +145,10 @@ export function useBookingsController() {
           cache: "no-store",
         }),
         fetch("/api/events?scope=staff", {
+          credentials: "include",
+          cache: "no-store",
+        }),
+        fetch("/api/invoices", {
           credentials: "include",
           cache: "no-store",
         }),
@@ -161,6 +167,15 @@ export function useBookingsController() {
         };
         if (Array.isArray(draftsData.bookings)) {
           setDrafts(draftsData.bookings);
+        }
+      }
+
+      if (invoicesRes.ok) {
+        const invData = (await invoicesRes.json().catch(() => ({}))) as {
+          invoices?: InvoiceRecord[];
+        };
+        if (Array.isArray(invData.invoices)) {
+          setInvoices(invData.invoices);
         }
       }
 
@@ -386,12 +401,89 @@ export function useBookingsController() {
     [refresh]
   );
 
+  const createBookingFromInvoice = useCallback(
+    async (invoice: InvoiceRecord, status: BookingStatus): Promise<boolean> => {
+      setBusyId(`inv:${invoice.id}`);
+      setMutationError("");
+      try {
+        const preferredIso =
+          invoice.eventAt && Number.isFinite(Date.parse(invoice.eventAt))
+            ? new Date(invoice.eventAt).toISOString()
+            : new Date(Date.now() + 86400000).toISOString();
+        const res = await fetch("/api/bookings", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: invoice.customerName,
+            phone: invoice.customerPhone || "",
+            email: invoice.customerEmail || "",
+            company: invoice.company || "",
+            groupSize: Math.max(1, invoice.guestCount || 1),
+            guestBreakdown: invoice.guestBreakdown ?? {
+              adults: Math.max(1, invoice.guestCount || 1),
+              children: 0,
+              extras: 0,
+            },
+            notes: invoice.notes || `تم التحويل من عرض السعر ${invoice.invoiceNumber}`,
+            preferredAt: preferredIso,
+            status,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          booking?: BookingRecord;
+          error?: string;
+        };
+        if (res.status === 401) setUnauthorized(true);
+        if (!res.ok || !data.booking) {
+          setMutationError(data.error || "تعذر تسجيل الحجز من عرض السعر.");
+          return false;
+        }
+        // Link the new bookingId back to the invoice so it stays synced
+        try {
+          await fetch(`/api/invoices/${encodeURIComponent(invoice.id)}`, {
+            method: "PATCH",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              bookingId: data.booking.id,
+              customerName: invoice.customerName,
+              customerPhone: invoice.customerPhone,
+              customerEmail: invoice.customerEmail,
+              company: invoice.company,
+              eventAt: invoice.eventAt,
+              guestCount: invoice.guestCount,
+              guestBreakdown: invoice.guestBreakdown ?? null,
+              status: invoice.status,
+              items: invoice.items,
+              discount: invoice.discount,
+              commissionType: invoice.commissionType,
+              commissionValue: invoice.commissionValue,
+              showCommission: invoice.showCommission,
+              taxRate: invoice.taxRate,
+              notes: invoice.notes,
+            }),
+          });
+        } catch {}
+        await refresh();
+        return true;
+      } catch {
+        setMutationError("انقطع الاتصال أثناء تحويل عرض السعر إلى حجز.");
+        return false;
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [refresh]
+  );
+
   const clearNewCount = useCallback(() => setNewCount(0), []);
   const clearMutationError = useCallback(() => setMutationError(""), []);
 
   return {
     rows,
     drafts,
+    invoices,
     activeEvents,
     loading,
     loadError,
@@ -410,6 +502,7 @@ export function useBookingsController() {
     setDraft,
     remove,
     addBooking,
+    createBookingFromInvoice,
   };
 }
 
@@ -422,7 +515,11 @@ export type BookingsController = ReturnType<typeof useBookingsController>;
 export type StatusFilter = BookingStatus | "all";
 export type EventFilter = "all" | "camp" | "events_all" | `event:${string}`;
 
-export function useBookingsFilter(rows: BookingRecord[]) {
+export function useBookingsFilter(
+  rows: BookingRecord[],
+  drafts: BookingRecord[] = [],
+  invoices: InvoiceRecord[] = []
+) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [eventFilter, setEventFilter] = useState<EventFilter>("all");
@@ -446,6 +543,34 @@ export function useBookingsFilter(rows: BookingRecord[]) {
     });
   }, [rows, query, statusFilter, eventFilter]);
 
+  const matchedUnlinkedInvoices = useMemo(() => {
+    const q = query.trim();
+    if (!q) return [];
+    const bookingIds = new Set(rows.map((r) => r.id));
+    return invoices
+      .filter((inv) => {
+        if (inv.bookingId && bookingIds.has(inv.bookingId)) return false;
+        return matchesNormalizedQuery(
+          q,
+          [inv.invoiceNumber, inv.customerName, inv.customerPhone, inv.customerEmail, inv.company, inv.notes],
+          [inv.customerPhone]
+        );
+      })
+      .sort((a, b) => (b.total > 0 ? 1 : 0) - (a.total > 0 ? 1 : 0));
+  }, [invoices, rows, query]);
+
+  const matchedDrafts = useMemo(() => {
+    const q = query.trim();
+    if (!q) return [];
+    return drafts.filter((d) =>
+      matchesNormalizedQuery(
+        q,
+        [d.name, d.phone, d.email ?? "", d.company, d.notes, d.id, d.eventTitle ?? ""],
+        [d.phone]
+      )
+    );
+  }, [drafts, query]);
+
   return {
     query,
     setQuery,
@@ -454,5 +579,7 @@ export function useBookingsFilter(rows: BookingRecord[]) {
     eventFilter,
     setEventFilter,
     filtered,
+    matchedUnlinkedInvoices,
+    matchedDrafts,
   };
 }

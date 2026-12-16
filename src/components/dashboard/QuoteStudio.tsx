@@ -1130,6 +1130,20 @@ export default function QuoteStudio({
     );
   }, [bookings, clientSearch]);
 
+  const matchedTopInvoices = useMemo(() => {
+    const query = clientSearch.trim();
+    if (!query) return [];
+    return invoices
+      .filter((invoice) =>
+        matchesNormalizedQuery(
+          query,
+          [invoice.invoiceNumber, invoice.customerName, invoice.company, invoice.customerPhone],
+          [invoice.customerPhone]
+        )
+      )
+      .slice(0, 8);
+  }, [invoices, clientSearch]);
+
   const filteredInvoices = useMemo(() => {
     const query = invoiceSearch.trim();
     if (!query) return invoices;
@@ -1406,13 +1420,53 @@ export default function QuoteStudio({
 
                 {pickerOpen ? (
                   <div className="absolute left-0 right-0 top-full z-30 mt-2 max-h-80 overflow-y-auto rounded-2xl border border-[#cba135]/40 bg-[#14151b] p-2 shadow-2xl">
-                    {matchedCustomers.length === 0 && matchedBookings.length === 0 ? (
+                    {matchedTopInvoices.length === 0 &&
+                    matchedCustomers.length === 0 &&
+                    matchedBookings.length === 0 ? (
                       <p className="p-4 text-center text-xs text-white/60">
-                        لا توجد نتائج مطابقة في العملاء أو الحجوزات — يمكنك إدخال البيانات يدويًا
-                        بالأسفل.
+                        لا توجد نتائج مطابقة في العملاء أو الحجوزات أو الفواتير — يمكنك إدخال البيانات
+                        يدويًا بالأسفل.
                       </p>
                     ) : (
                       <div className="space-y-3">
+                        {matchedTopInvoices.length > 0 ? (
+                          <div>
+                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-emerald-300">
+                              <FileText size={12} />
+                              <span>عروض الأسعار والفواتير المحفوظة ({matchedTopInvoices.length}) — اضغط للفتح</span>
+                            </div>
+                            <div className="space-y-1">
+                              {matchedTopInvoices.map((inv) => (
+                                <button
+                                  key={`inv-${inv.id}`}
+                                  type="button"
+                                  onClick={() => selectInvoice(inv)}
+                                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-emerald-400/15 bg-emerald-500/[0.05] px-3 py-2.5 text-right transition-colors hover:bg-emerald-500/15"
+                                >
+                                  <div className="min-w-0">
+                                    <p className="truncate text-xs font-bold text-white">
+                                      {inv.customerName}
+                                      {inv.company ? (
+                                        <span className="mr-2 font-normal text-white/65">
+                                          • {inv.company}
+                                        </span>
+                                      ) : null}
+                                    </p>
+                                    <p className="mt-0.5 text-[10px] text-white/60">
+                                      <span className="font-mono text-[#e5c979]" dir="ltr">
+                                        {inv.invoiceNumber}
+                                      </span>{" "}
+                                      • {INVOICE_STATUS_LABELS[inv.status]} • {inv.guestCount} شخص
+                                    </p>
+                                  </div>
+                                  <span className="shrink-0 text-xs font-black text-emerald-300">
+                                    {formatSar(inv.total)} ر.س
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
                         {matchedCustomers.length > 0 ? (
                           <div>
                             <div className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-[#e5c979]">

@@ -33,6 +33,7 @@ import {
 import BookingDetailSheet from "./BookingDetailSheet";
 import AddBookingForm from "./AddBookingForm";
 import EditBookingModal from "./EditBookingModal";
+import SearchExtrasBanner from "./SearchExtrasBanner";
 import TicketPassModal from "./TicketPassModal";
 import DraftsModal from "./DraftsModal";
 
@@ -55,7 +56,9 @@ export default function StaffBookingsPanel() {
     eventFilter,
     setEventFilter,
     filtered,
-  } = useBookingsFilter(controller.rows);
+    matchedUnlinkedInvoices,
+    matchedDrafts,
+  } = useBookingsFilter(controller.rows, controller.drafts, controller.invoices);
   const [selected, setSelected] = useState<BookingRecord | null>(null);
   const [ticketBooking, setTicketBooking] = useState<BookingRecord | null>(null);
   const [editingBooking, setEditingBooking] = useState<BookingRecord | null>(null);
@@ -299,6 +302,19 @@ export default function StaffBookingsPanel() {
             })}
           </div>
         </div>
+
+        {matchedUnlinkedInvoices.length > 0 || matchedDrafts.length > 0 ? (
+          <div className="px-4 pt-4">
+            <SearchExtrasBanner
+              query={query}
+              matchedUnlinkedInvoices={matchedUnlinkedInvoices}
+              matchedDrafts={matchedDrafts}
+              busyId={busyId}
+              onConvertInvoice={(inv, st) => void controller.createBookingFromInvoice(inv, st)}
+              onRestoreDraft={(id) => void controller.setDraft(id, false)}
+            />
+          </div>
+        ) : null}
 
         <div className="overflow-x-auto">
           <table className="w-full text-right min-w-[900px]" dir="rtl">

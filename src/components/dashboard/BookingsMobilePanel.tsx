@@ -28,6 +28,7 @@ import {
 import BookingDetailSheet from "./BookingDetailSheet";
 import AddBookingForm from "./AddBookingForm";
 import DraftsModal from "./DraftsModal";
+import SearchExtrasBanner from "./SearchExtrasBanner";
 
 const FILTER_TABS: { key: StatusFilter; label: string }[] = [
   { key: "all", label: "الكل" },
@@ -52,7 +53,9 @@ export default function BookingsMobilePanel() {
     eventFilter,
     setEventFilter,
     filtered,
-  } = useBookingsFilter(controller.rows);
+    matchedUnlinkedInvoices,
+    matchedDrafts,
+  } = useBookingsFilter(controller.rows, controller.drafts, controller.invoices);
   const [selected, setSelected] = useState<BookingRecord | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [showDrafts, setShowDrafts] = useState(false);
@@ -310,6 +313,15 @@ export default function BookingsMobilePanel() {
           </button>
         ) : null}
 
+        <SearchExtrasBanner
+          query={query}
+          matchedUnlinkedInvoices={matchedUnlinkedInvoices}
+          matchedDrafts={matchedDrafts}
+          busyId={controller.busyId}
+          onConvertInvoice={(inv, st) => void controller.createBookingFromInvoice(inv, st)}
+          onRestoreDraft={(id) => void controller.setDraft(id, false)}
+        />
+
         {loading && rows.length === 0 ? (
           <div className="space-y-2.5">
             {[0, 1, 2, 3].map((i) => (
@@ -319,7 +331,7 @@ export default function BookingsMobilePanel() {
               />
             ))}
           </div>
-        ) : filtered.length === 0 ? (
+        ) : filtered.length === 0 && matchedUnlinkedInvoices.length === 0 && matchedDrafts.length === 0 ? (
           <div className="text-center py-16">
             <p className="text-white/30 text-sm">
               {rows.length === 0 ? "لا توجد حجوزات بعد." : "لا نتائج مطابقة."}
