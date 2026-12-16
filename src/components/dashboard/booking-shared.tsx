@@ -10,7 +10,7 @@ import React, {
 import type { BookingRecord, BookingStatus } from "@/lib/bookings-types";
 import { BOOKING_STATUS_LABELS } from "@/lib/bookings-types";
 import type { InvoiceRecord } from "@/lib/invoices-types";
-import { matchesNormalizedQuery } from "@/lib/search-normalize";
+import { corePhoneDigits, matchesNormalizedQuery } from "@/lib/search-normalize";
 import { formatDateTime, riyadhLocalToIso } from "@/lib/format-date";
 import type { GuestBreakdown } from "@/lib/guests";
 
@@ -513,7 +513,7 @@ export type BookingsController = ReturnType<typeof useBookingsController>;
 /* ------------------------------------------------------------------ */
 
 export type StatusFilter = BookingStatus | "all";
-export type EventFilter = "all" | "camp" | "events_all" | `event:${string}`;
+export type EventFilter = "all" | "camp" | "quoted" | "events_all" | `event:${string}`;
 
 export function useBookingsFilter(
   rows: BookingRecord[],
@@ -524,40 +524,117 @@ export function useBookingsFilter(
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [eventFilter, setEventFilter] = useState<EventFilter>("all");
 
+  const { bookingQuoteMap, unlinkedQuotedInvoices } = useMemo(() => {
+    const map = new Map<string, InvoiceRecord>();
+    const bookingById = new Map(rows.map((r) => [r.id, r]));
+    const campByPhone = new Map<string, BookingRecord>();
+    for (const r of rows) {
+      if (r.eventSlug) continue;
+      const core = corePhoneDigits(r.phone);
+      if (core.length >= 7 && !campByPhone.has(core)) {
+        campByPhone.set(core, r);
+      }
+    }
+
+    // Prefer priced/non-empty invoices first when matching
+    const sortedInvoices = [...invoices].sort((a, b) => {
+      const aHas = a.total > 0 || a.items.length > 0 ? 1 : 0;
+      const bHas = b.total > 0 || b.items.length > 0 ? 1 : 0;
+      if (bHas !== aHas) return bHas - aHas;
+      return Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+    });
+
+    const unlinked: InvoiceRecord[] = [];
+    const seenUnlinkedPhones = new Set<string>();
+
+    for (const inv of sortedInvoices) {
+      let matchedBooking: BookingRecord | undefined;
+      if (inv.bookingId && bookingById.has(inv.bookingId)) {
+        matchedBooking = bookingById.get(inv.bookingId);
+      } else {
+        const core = corePhoneDigits(inv.customerPhone);
+        if (core.length >= 7 && campByPhone.has(core)) {
+          matchedBooking = campByPhone.get(core);
+        }
+      }
+
+      if (matchedBooking) {
+        if (!map.has(matchedBooking.id)) {
+          map.set(matchedBooking.id, inv);
+        }
+      } else {
+        const hasContent = inv.total > 0 || inv.items.length > 0;
+        const core = corePhoneDigits(inv.customerPhone);
+        // Hide accidental empty 0 SAR draft if this client already has a real priced quote
+        if (!hasContent && core.length >= 7 && seenUnlinkedPhones.has(core)) {
+          continue;
+        }
+        if (core.length >= 7 && hasContent) seenUnlinkedPhones.add(core);
+        unlinked.push(inv);
+      }
+    }
+
+    return { bookingQuoteMap: map, unlinkedQuotedInvoices: unlinked };
+  }, [rows, invoices]);
+
+  const quotedTotalCount = bookingQuoteMap.size + unlinkedQuotedInvoices.length;
+
   const filtered = useMemo(() => {
     const q = query.trim();
     return rows.filter((r) => {
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
       if (eventFilter === "camp" && r.eventSlug) return false;
+      if (eventFilter === "quoted" && !bookingQuoteMap.has(r.id)) return false;
       if (eventFilter === "events_all" && !r.eventSlug) return false;
       if (eventFilter.startsWith("event:")) {
         const slug = eventFilter.slice("event:".length);
         if (r.eventSlug !== slug) return false;
       }
       if (!q) return true;
+      const linkedQuote = bookingQuoteMap.get(r.id);
       return matchesNormalizedQuery(
         q,
-        [r.name, r.phone, r.email ?? "", r.company, r.notes, r.id, r.eventTitle ?? ""],
+        [
+          r.name,
+          r.phone,
+          r.email ?? "",
+          r.company,
+          r.notes,
+          r.id,
+          r.eventTitle ?? "",
+          linkedQuote?.invoiceNumber ?? "",
+        ],
         [r.phone]
       );
     });
-  }, [rows, query, statusFilter, eventFilter]);
+  }, [rows, query, statusFilter, eventFilter, bookingQuoteMap]);
+
+  const visibleUnlinkedQuoted = useMemo(() => {
+    if (eventFilter !== "quoted") return [];
+    if (statusFilter !== "all" && statusFilter !== "pending") return [];
+    const q = query.trim();
+    if (!q) return unlinkedQuotedInvoices;
+    return unlinkedQuotedInvoices.filter((inv) =>
+      matchesNormalizedQuery(
+        q,
+        [inv.invoiceNumber, inv.customerName, inv.customerPhone, inv.customerEmail, inv.company, inv.notes],
+        [inv.customerPhone]
+      )
+    );
+  }, [eventFilter, statusFilter, query, unlinkedQuotedInvoices]);
 
   const matchedUnlinkedInvoices = useMemo(() => {
+    if (eventFilter === "quoted") return [];
     const q = query.trim();
     if (!q) return [];
-    const bookingIds = new Set(rows.map((r) => r.id));
-    return invoices
-      .filter((inv) => {
-        if (inv.bookingId && bookingIds.has(inv.bookingId)) return false;
-        return matchesNormalizedQuery(
-          q,
-          [inv.invoiceNumber, inv.customerName, inv.customerPhone, inv.customerEmail, inv.company, inv.notes],
-          [inv.customerPhone]
-        );
-      })
-      .sort((a, b) => (b.total > 0 ? 1 : 0) - (a.total > 0 ? 1 : 0));
-  }, [invoices, rows, query]);
+    return unlinkedQuotedInvoices.filter((inv) =>
+      matchesNormalizedQuery(
+        q,
+        [inv.invoiceNumber, inv.customerName, inv.customerPhone, inv.customerEmail, inv.company, inv.notes],
+        [inv.customerPhone]
+      )
+    );
+  }, [unlinkedQuotedInvoices, eventFilter, query]);
 
   const matchedDrafts = useMemo(() => {
     const q = query.trim();
@@ -579,6 +656,9 @@ export function useBookingsFilter(
     eventFilter,
     setEventFilter,
     filtered,
+    bookingQuoteMap,
+    quotedTotalCount,
+    visibleUnlinkedQuoted,
     matchedUnlinkedInvoices,
     matchedDrafts,
   };

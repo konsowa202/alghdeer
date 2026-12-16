@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, type ComponentType } from "react";
+import Link from "next/link";
 import {
   Archive,
   CalendarHeart,
@@ -9,6 +10,7 @@ import {
   Banknote,
   BadgeCheck,
   Ban,
+  FileText,
   MessageCircle,
   Search,
   RefreshCw,
@@ -22,6 +24,8 @@ import {
 } from "lucide-react";
 import type { BookingRecord, BookingStatus } from "@/lib/bookings-types";
 import { BOOKING_STATUS_LABELS } from "@/lib/bookings-types";
+import { INVOICE_STATUS_LABELS, type InvoiceRecord } from "@/lib/invoices-types";
+import { formatSar } from "@/lib/invoice-pricing";
 import {
   useBookingsController,
   useBookingsFilter,
@@ -56,6 +60,9 @@ export default function StaffBookingsPanel() {
     eventFilter,
     setEventFilter,
     filtered,
+    bookingQuoteMap,
+    quotedTotalCount,
+    visibleUnlinkedQuoted,
     matchedUnlinkedInvoices,
     matchedDrafts,
   } = useBookingsFilter(controller.rows, controller.drafts, controller.invoices);
@@ -269,6 +276,21 @@ export default function StaffBookingsPanel() {
             </button>
             <button
               type="button"
+              onClick={() => {
+                setEventFilter("quoted");
+                setStatusFilter("all");
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
+                eventFilter === "quoted"
+                  ? "bg-emerald-500 text-black"
+                  : "bg-emerald-500/10 border border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/20"
+              }`}
+            >
+              <FileText size={12} />
+              <span>عروض الأسعار Quotation ({quotedTotalCount})</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setEventFilter("events_all")}
               className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors ${
                 eventFilter === "events_all"
@@ -336,7 +358,7 @@ export default function StaffBookingsPanel() {
                     جاري التحميل…
                   </td>
                 </tr>
-              ) : filtered.length === 0 ? (
+              ) : filtered.length === 0 && visibleUnlinkedQuoted.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-white/35 text-sm">
                     {rows.length === 0
@@ -345,17 +367,28 @@ export default function StaffBookingsPanel() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((order) => (
-                  <DesktopRow
-                    key={order.id}
-                    order={order}
-                    isBusy={busyId === order.id}
-                    onStatus={(s) => setStatus(order.id, s)}
-                    onOpen={() => setSelected(order)}
-                    onEdit={() => setEditingBooking(order)}
-                    onTicket={() => setTicketBooking(order)}
-                  />
-                ))
+                <>
+                  {filtered.map((order) => (
+                    <DesktopRow
+                      key={order.id}
+                      order={order}
+                      linkedQuote={bookingQuoteMap.get(order.id)}
+                      isBusy={busyId === order.id}
+                      onStatus={(s) => setStatus(order.id, s)}
+                      onOpen={() => setSelected(order)}
+                      onEdit={() => setEditingBooking(order)}
+                      onTicket={() => setTicketBooking(order)}
+                    />
+                  ))}
+                  {visibleUnlinkedQuoted.map((inv) => (
+                    <QuoteDesktopRow
+                      key={`q-${inv.id}`}
+                      invoice={inv}
+                      isBusy={busyId === `inv:${inv.id}`}
+                      onConvert={(s) => void controller.createBookingFromInvoice(inv, s)}
+                    />
+                  ))}
+                </>
               )}
             </tbody>
           </table>
@@ -393,6 +426,7 @@ export default function StaffBookingsPanel() {
 
 function DesktopRow({
   order,
+  linkedQuote,
   isBusy,
   onStatus,
   onOpen,
@@ -400,6 +434,7 @@ function DesktopRow({
   onTicket,
 }: {
   order: BookingRecord;
+  linkedQuote?: InvoiceRecord;
   isBusy: boolean;
   onStatus: (s: BookingStatus) => void;
   onOpen: () => void;
@@ -434,6 +469,16 @@ function DesktopRow({
             <CalendarHeart size={10} />
             {order.eventTitle}
           </span>
+        ) : null}
+        {linkedQuote ? (
+          <Link
+            href={`/dashboard/invoices?invoice=${linkedQuote.id}`}
+            className="mt-1 inline-flex items-center gap-1 rounded-md border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-200 hover:bg-emerald-500/20 mr-2"
+          >
+            <FileText size={10} />
+            <span dir="ltr">{linkedQuote.invoiceNumber}</span>
+            <span>• {formatSar(linkedQuote.total)} ر.س</span>
+          </Link>
         ) : null}
         {order.notes ? (
           <span className="block text-[10px] text-amber-400/70">📝 يوجد ملاحظات</span>
@@ -503,6 +548,99 @@ function DesktopRow({
             <Eye size={13} />
             تفاصيل
           </button>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+function QuoteDesktopRow({
+  invoice,
+  isBusy,
+  onConvert,
+}: {
+  invoice: InvoiceRecord;
+  isBusy: boolean;
+  onConvert: (status: BookingStatus) => void;
+}) {
+  const wa = waHref(invoice.customerPhone);
+  return (
+    <tr className="bg-emerald-500/[0.03] hover:bg-emerald-500/[0.07] transition-colors align-middle">
+      <td className="px-3 py-3 text-xs whitespace-nowrap">
+        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
+          <FileText size={10} />
+          Quotation
+        </span>
+      </td>
+      <td className="px-3 py-3">
+        <Link
+          href={`/dashboard/invoices?invoice=${invoice.id}`}
+          className="font-bold text-white hover:text-[#d4b458] transition-colors"
+        >
+          {invoice.customerName}
+        </Link>
+        {invoice.company ? (
+          <span className="mr-2 text-[11px] text-white/50">• {invoice.company}</span>
+        ) : null}
+        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+          <span className="font-mono text-[#e5c979]" dir="ltr">
+            {invoice.invoiceNumber}
+          </span>
+          <span className="text-white/40">•</span>
+          <span className="font-bold text-emerald-300">{formatSar(invoice.total)} ر.س</span>
+        </div>
+      </td>
+      <td className="px-3 py-3 text-xs whitespace-nowrap">
+        {wa ? (
+          <a
+            href={wa}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-emerald-400 hover:text-emerald-300 font-mono font-bold"
+          >
+            <MessageCircle size={14} />
+            <span>{invoice.customerPhone}</span>
+          </a>
+        ) : (
+          <span className="text-white/40">—</span>
+        )}
+      </td>
+      <td className="px-3 py-3 text-white/85 text-xs whitespace-nowrap">
+        {invoice.eventAt ? formatWhen(invoice.eventAt) : "—"}
+      </td>
+      <td className="px-3 py-3 text-white/85 whitespace-nowrap">{invoice.guestCount} شخص</td>
+      <td className="px-3 py-3">
+        <span className="inline-flex items-center rounded-full border border-[#cba135]/35 bg-[#cba135]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#e5c979]">
+          عرض سعر ({INVOICE_STATUS_LABELS[invoice.status]})
+        </span>
+      </td>
+      <td className="px-3 py-3">
+        <div className="flex items-center gap-2">
+          <select
+            disabled={isBusy}
+            defaultValue=""
+            onChange={(e) => {
+              const next = e.target.value as BookingStatus;
+              if (next) onConvert(next);
+            }}
+            className="bg-[#14151b] border border-[#cba135]/40 text-[#e5c979] text-xs font-bold rounded-lg px-2 py-1.5 [color-scheme:dark] focus:outline-none focus:ring-1 focus:ring-[#cba135] disabled:opacity-40"
+          >
+            <option value="" disabled className="bg-[#14151b] text-white/60">
+              اختر حالة لتسجيله كحجز…
+            </option>
+            {(Object.keys(BOOKING_STATUS_LABELS) as BookingStatus[]).map((k) => (
+              <option key={k} value={k} className="bg-[#14151b] text-white">
+                {BOOKING_STATUS_LABELS[k]}
+              </option>
+            ))}
+          </select>
+          <Link
+            href={`/dashboard/invoices?invoice=${invoice.id}`}
+            className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-white/15 text-white/80 hover:bg-white/10"
+          >
+            <FileText size={13} />
+            العرض
+          </Link>
         </div>
       </td>
     </tr>

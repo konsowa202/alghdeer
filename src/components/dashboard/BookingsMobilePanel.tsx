@@ -1,9 +1,12 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Archive,
+  Banknote,
   CalendarHeart,
+  FileText,
   Search,
   RefreshCw,
   Plus,
@@ -16,6 +19,8 @@ import {
   X,
 } from "lucide-react";
 import type { BookingRecord } from "@/lib/bookings-types";
+import { INVOICE_STATUS_LABELS } from "@/lib/invoices-types";
+import { formatSar } from "@/lib/invoice-pricing";
 import {
   useBookingsController,
   useBookingsFilter,
@@ -53,6 +58,8 @@ export default function BookingsMobilePanel() {
     eventFilter,
     setEventFilter,
     filtered,
+    quotedTotalCount,
+    visibleUnlinkedQuoted,
     matchedUnlinkedInvoices,
     matchedDrafts,
   } = useBookingsFilter(controller.rows, controller.drafts, controller.invoices);
@@ -242,6 +249,21 @@ export default function BookingsMobilePanel() {
           </button>
           <button
             type="button"
+            onClick={() => {
+              setEventFilter("quoted");
+              setStatusFilter("all");
+            }}
+            className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${
+              eventFilter === "quoted"
+                ? "bg-emerald-500 text-black"
+                : "bg-emerald-500/15 text-emerald-200 border border-emerald-400/30"
+            }`}
+          >
+            <FileText size={11} />
+            عروض الأسعار ({quotedTotalCount})
+          </button>
+          <button
+            type="button"
             onClick={() => setEventFilter("events_all")}
             className={`px-3 py-1 rounded-full text-[11px] font-bold whitespace-nowrap ${
               eventFilter === "events_all"
@@ -331,20 +353,79 @@ export default function BookingsMobilePanel() {
               />
             ))}
           </div>
-        ) : filtered.length === 0 && matchedUnlinkedInvoices.length === 0 && matchedDrafts.length === 0 ? (
+        ) : filtered.length === 0 &&
+          visibleUnlinkedQuoted.length === 0 &&
+          matchedUnlinkedInvoices.length === 0 &&
+          matchedDrafts.length === 0 ? (
           <div className="text-center py-16">
             <p className="text-white/30 text-sm">
               {rows.length === 0 ? "لا توجد حجوزات بعد." : "لا نتائج مطابقة."}
             </p>
           </div>
         ) : (
-          filtered.map((order) => (
-            <MobileBookingCard
-              key={order.id}
-              order={order}
-              onOpen={() => setSelected(order)}
-            />
-          ))
+          <>
+            {filtered.map((order) => (
+              <MobileBookingCard
+                key={order.id}
+                order={order}
+                onOpen={() => setSelected(order)}
+              />
+            ))}
+            {visibleUnlinkedQuoted.map((inv) => {
+              const isBusy = controller.busyId === `inv:${inv.id}`;
+              return (
+                <div
+                  key={`mq-${inv.id}`}
+                  className="rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.06] p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-black text-white truncate">{inv.customerName}</p>
+                      <p className="text-[11px] text-white/55 truncate">
+                        {inv.company ? `${inv.company} • ` : ""}
+                        <span className="font-mono text-[#e5c979]" dir="ltr">
+                          {inv.invoiceNumber}
+                        </span>
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-[#cba135]/35 bg-[#cba135]/10 px-2 py-0.5 text-[10px] font-bold text-[#e5c979]">
+                      {INVOICE_STATUS_LABELS[inv.status]}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-white/60">
+                    <span>{inv.guestCount} شخص</span>
+                    {inv.eventAt ? <span>{formatWhen(inv.eventAt)}</span> : null}
+                    <span className="font-bold text-emerald-300">{formatSar(inv.total)} ر.س</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void controller.createBookingFromInvoice(inv, "deposit")}
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#cba135] px-3 py-1.5 text-[11px] font-black text-black disabled:opacity-40"
+                    >
+                      <Banknote size={13} />
+                      دفع الديبوزيت
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void controller.createBookingFromInvoice(inv, "confirmed")}
+                      className="rounded-xl border border-sky-400/35 bg-sky-500/15 px-3 py-1.5 text-[11px] font-bold text-sky-200 disabled:opacity-40"
+                    >
+                      مؤكد
+                    </button>
+                    <Link
+                      href={`/dashboard/invoices?invoice=${inv.id}`}
+                      className="rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-[11px] font-bold text-white/75"
+                    >
+                      فتح العرض
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </>
         )}
       </div>
 
