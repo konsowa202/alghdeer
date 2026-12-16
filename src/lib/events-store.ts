@@ -237,6 +237,16 @@ function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null 
       answers[k] = stripCtrl(v);
     }
   }
+  const waSentEntry = arr.find(
+    (entry): entry is { type: "whatsapp_sent"; at?: unknown } =>
+      Boolean(entry) &&
+      typeof entry === "object" &&
+      (entry as { type?: unknown }).type === "whatsapp_sent"
+  );
+  const whatsappSentAt =
+    typeof waSentEntry?.at === "string" && Number.isFinite(Date.parse(waSentEntry.at))
+      ? new Date(waSentEntry.at).toISOString()
+      : undefined;
   return {
     id: row.id,
     eventSlug: stripCtrl(meta?.eventSlug) || "general",
@@ -257,6 +267,7 @@ function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null 
     ...(typeof meta?.totalPrice === "number" && Number.isFinite(meta.totalPrice)
       ? { totalPrice: meta.totalPrice }
       : {}),
+    ...(whatsappSentAt ? { whatsappSentAt } : {}),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
   };

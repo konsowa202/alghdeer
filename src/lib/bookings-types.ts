@@ -84,6 +84,8 @@ export type BookingRecord = {
   eventMode?: "individual" | "group";
   /** True when archived into Drafts (hidden from active lists until restored). */
   isDraft?: boolean;
+  /** ISO timestamp when the WhatsApp activation ticket was delivered. */
+  whatsappSentAt?: string;
 };
 
 export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {

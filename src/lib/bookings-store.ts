@@ -164,11 +164,25 @@ function extractEventMeta(history: unknown): {
   return { eventSlug, eventTitle, eventMode };
 }
 
+function extractWhatsAppSentAt(history: unknown): string | undefined {
+  if (!Array.isArray(history)) return undefined;
+  const entry = history.find(
+    (e): e is { type: "whatsapp_sent"; at?: unknown } =>
+      Boolean(e) &&
+      typeof e === "object" &&
+      (e as { type?: unknown }).type === "whatsapp_sent"
+  );
+  return typeof entry?.at === "string" && Number.isFinite(Date.parse(entry.at))
+    ? new Date(entry.at).toISOString()
+    : undefined;
+}
+
 function normalizeRecord(row: DatabaseBooking): BookingRecord {
   const checkIns = normalizeCheckIns(row.history);
   const checkedInCount = computeCheckedInCount(checkIns, row.group_size);
   const eventMeta = extractEventMeta(row.history);
   const isDraft = isDraftArchived(row.history);
+  const whatsappSentAt = extractWhatsAppSentAt(row.history);
   return {
     id: row.id,
     name: row.name,
@@ -190,6 +204,7 @@ function normalizeRecord(row: DatabaseBooking): BookingRecord {
     ...(eventMeta.eventTitle ? { eventTitle: eventMeta.eventTitle } : {}),
     ...(eventMeta.eventMode ? { eventMode: eventMeta.eventMode } : {}),
     ...(isDraft ? { isDraft: true } : {}),
+    ...(whatsappSentAt ? { whatsappSentAt } : {}),
   };
 }
 
@@ -212,11 +227,40 @@ export async function listBookings(
     .map(normalizeRecord);
 }
 
-export async function getBooking(id: string, staffAccessToken: string): Promise<BookingRecord | null> {
+export async function getBooking(id: string, staffAccessToken?: string): Promise<BookingRecord | null> {
   const safeId = encodeURIComponent(id.trim());
   const response = await databaseRequest(`?id=eq.${safeId}&select=*&limit=1`, {}, staffAccessToken);
   const rows = (await response.json()) as DatabaseBooking[];
   return rows[0] ? normalizeRecord(rows[0]) : null;
+}
+
+export async function markBookingWhatsAppSent(
+  id: string,
+  phone: string,
+  staffAccessToken?: string
+): Promise<boolean> {
+  const safeId = encodeURIComponent(id.trim());
+  const response = await databaseRequest(`?id=eq.${safeId}&select=id,history&limit=1`, {}, staffAccessToken);
+  const rows = (await response.json()) as Array<{ id: string; history: unknown }>;
+  const current = rows[0];
+  if (!current) return false;
+  const at = new Date().toISOString();
+  const statuses = normalizeHistory(current.history);
+  const checkIns = normalizeCheckIns(current.history);
+  const extras = normalizeExtraHistory(current.history).filter(
+    (e) => e.type !== "whatsapp_sent"
+  );
+  extras.unshift({ type: "whatsapp_sent", at, phone });
+  const history = mergeHistoryForStorage(statuses, checkIns, extras);
+  await databaseRequest(
+    `?id=eq.${safeId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ updated_at: at, history }),
+    },
+    staffAccessToken
+  );
+  return true;
 }
 
 export type NewBookingInput = {

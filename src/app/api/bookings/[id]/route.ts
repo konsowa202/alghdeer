@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { getStaffContext, type StaffContext } from "@/lib/staff-session";
 import {
   deleteBooking,
+  getBooking,
   sanitizeBookingFields,
   setBookingDraft,
   updateBookingDetails,
   updateBookingStatus,
   type UpdateBookingInput,
 } from "@/lib/bookings-store";
-import type { BookingStatus } from "@/lib/bookings-types";
+import { isBookingQrActive, type BookingRecord, type BookingStatus } from "@/lib/bookings-types";
 import { listInvoices, updateInvoice } from "@/lib/invoices-store";
 import { normalizePhone } from "@/lib/customers";
 import { cleanBreakdown, guestTotal } from "@/lib/guests";
@@ -16,6 +17,45 @@ import { isSameOriginRequest } from "@/lib/request-guard";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 import { runAfterResponse } from "@/lib/after-response";
 import { syncEventBookingById } from "@/lib/google-sheets-sync";
+import { sendWhatsAppTicket } from "@/lib/whatsapp-ticket";
+
+function requestOrigin(req: Request): string {
+  const configured = process.env.SITE_URL?.trim().replace(/\/$/, "");
+  if (configured) return configured;
+  try {
+    return new URL(req.url).origin;
+  } catch {
+    return "https://www.alghder.com";
+  }
+}
+
+function maybeSendWhatsAppOnActivation(
+  req: Request,
+  previous: BookingRecord | null,
+  updated: BookingRecord,
+  staffAccessToken: string
+) {
+  const wasActive = previous ? isBookingQrActive(previous.status) : false;
+  const nowActive = isBookingQrActive(updated.status);
+  if (!wasActive && nowActive && !updated.whatsappSentAt) {
+    runAfterResponse(
+      sendWhatsAppTicket(
+        {
+          id: updated.id,
+          name: updated.name,
+          phone: updated.phone,
+          company: updated.company,
+          preferredAt: updated.preferredAt,
+          whatsappSentAt: updated.whatsappSentAt,
+        },
+        {
+          origin: requestOrigin(req),
+          staffAccessToken,
+        }
+      )
+    );
+  }
+}
 
 const STATUSES: BookingStatus[] = [
   "pending",
@@ -131,6 +171,7 @@ export async function PATCH(
       patch.status = status;
     }
 
+    const previous = patch.status ? await getBooking(id, guard.staff.accessToken) : null;
     const updated = await updateBookingDetails(id, patch, guard.staff.accessToken);
     if (!updated) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -185,6 +226,9 @@ export async function PATCH(
     if (updated.id.startsWith("EVT-")) {
       runAfterResponse(syncEventBookingById(updated.id, guard.staff.accessToken));
     }
+    if (patch.status) {
+      maybeSendWhatsAppOnActivation(req, previous, updated, guard.staff.accessToken);
+    }
 
     return NextResponse.json({ ok: true, booking: updated, syncedInvoiceCount });
   }
@@ -194,6 +238,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid status" }, { status: 400 });
   }
 
+  const previous = await getBooking(id, guard.staff.accessToken);
   const updated = await updateBookingStatus(id, status, guard.staff.accessToken);
   if (!updated) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -201,6 +246,7 @@ export async function PATCH(
   if (updated.id.startsWith("EVT-")) {
     runAfterResponse(syncEventBookingById(updated.id, guard.staff.accessToken));
   }
+  maybeSendWhatsAppOnActivation(req, previous, updated, guard.staff.accessToken);
   return NextResponse.json({ ok: true, booking: updated });
 }
 

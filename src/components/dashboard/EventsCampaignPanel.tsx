@@ -23,6 +23,7 @@ import {
   QrCode,
   RefreshCw,
   Search,
+  Send,
   Settings2,
   Sparkles,
   Tag,
@@ -53,6 +54,7 @@ import { toDatetimeLocalValue } from "@/lib/format-datetime-local";
 import { formatCreated, formatWhen, StatusBadge, telHref, waHref } from "./booking-shared";
 import GoogleSheetsSyncModal from "./GoogleSheetsSyncModal";
 import TicketPassModal from "./TicketPassModal";
+import WhatsAppBroadcastModal from "./WhatsAppBroadcastModal";
 
 type EditorDraft = {
   originalSlug?: string;
@@ -184,6 +186,7 @@ export default function EventsCampaignPanel() {
   const [statusFilter, setStatusFilter] = useState<"all" | BookingStatus | "checked_in">("all");
   const [ticketModalReg, setTicketModalReg] = useState<EventRegistrationRecord | null>(null);
   const [sheetsModalOpen, setSheetsModalOpen] = useState(false);
+  const [whatsappModalOpen, setWhatsappModalOpen] = useState(false);
 
   // Campaign Builder modal state
   const [editorOpen, setEditorOpen] = useState(false);
@@ -328,6 +331,47 @@ export default function EventsCampaignPanel() {
       if (res.ok) {
         await loadData();
       }
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function sendSingleWhatsApp(reg: EventRegistrationRecord) {
+    if (!selectedCampaign) return;
+    if (reg.whatsappSentAt) {
+      const ok = window.confirm(
+        `تم إرسال التذكرة مسبقًا إلى «${reg.name}». هل تريد إعادة إرسالها عبر الواتساب؟`
+      );
+      if (!ok) return;
+    }
+    setBusyId(`wa:${reg.id}`);
+    setError("");
+    try {
+      const res = await fetch(
+        `/api/events/${encodeURIComponent(selectedCampaign.slug)}/whatsapp`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({
+            action: "send_one",
+            bookingId: reg.id,
+            force: Boolean(reg.whatsappSentAt),
+          }),
+        }
+      );
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        result?: { error?: string };
+      };
+      if (!res.ok || !data.ok) {
+        setError(data.result?.error || data.error || "تعذر إرسال التذكرة عبر الواتساب.");
+        return;
+      }
+      await loadData();
+    } catch {
+      setError("انقطع الاتصال أثناء إرسال تذكرة الواتساب.");
     } finally {
       setBusyId("");
     }
@@ -861,6 +905,14 @@ export default function EventsCampaignPanel() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => setWhatsappModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/45 bg-emerald-500/20 px-3 py-2 text-xs font-black text-emerald-100 hover:bg-emerald-500/30"
+                    >
+                      <Send size={14} />
+                      إرسال التذاكر واتساب
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setSheetsModalOpen(true)}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-200 hover:bg-emerald-500/25"
                     >
@@ -1038,6 +1090,15 @@ export default function EventsCampaignPanel() {
                                     {reg.totalPrice > 0 ? `${reg.totalPrice} ر.س` : "مجاني"}
                                   </span>
                                 ) : null}
+                                {reg.whatsappSentAt ? (
+                                  <span
+                                    title={`أُرسلت واتساب: ${formatCreated(reg.whatsappSentAt)}`}
+                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200"
+                                  >
+                                    <Check size={10} />
+                                    أُرسلت واتساب
+                                  </span>
+                                ) : null}
                               </div>
 
                               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-white/60">
@@ -1085,6 +1146,22 @@ export default function EventsCampaignPanel() {
                                   إعادة تأكيد
                                 </button>
                               )}
+
+                              {qrActive ? (
+                                <button
+                                  type="button"
+                                  disabled={busyId === `wa:${reg.id}`}
+                                  onClick={() => void sendSingleWhatsApp(reg)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-40"
+                                >
+                                  <Send size={12} />
+                                  {busyId === `wa:${reg.id}`
+                                    ? "جاري الإرسال..."
+                                    : reg.whatsappSentAt
+                                      ? "إعادة إرسال واتساب"
+                                      : "إرسال التذكرة واتساب"}
+                                </button>
+                              ) : null}
 
                               <button
                                 type="button"
@@ -1787,6 +1864,17 @@ export default function EventsCampaignPanel() {
           eventTitle={selectedCampaign.titleAr}
           open={sheetsModalOpen}
           onClose={() => setSheetsModalOpen(false)}
+        />
+      ) : null}
+
+      {/* WhatsApp QR Tickets Broadcast Modal */}
+      {selectedCampaign ? (
+        <WhatsAppBroadcastModal
+          eventSlug={selectedCampaign.slug}
+          eventTitle={selectedCampaign.titleAr}
+          open={whatsappModalOpen}
+          onClose={() => setWhatsappModalOpen(false)}
+          onSentUpdate={() => void loadData()}
         />
       ) : null}
     </div>

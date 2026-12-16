@@ -98,6 +98,7 @@ export type EventRegistrationRecord = {
   checkedInCount: number;
   unitPrice?: number;
   totalPrice?: number;
+  whatsappSentAt?: string;
   createdAt: string;
   updatedAt?: string;
 };
