@@ -1,50 +1,125 @@
-import fs from "fs";
-import path from "path";
 import { NextResponse } from "next/server";
 import { ImageResponse } from "next/og";
 import QRCode from "qrcode";
-import { getBooking } from "@/lib/bookings-store";
-import { isBookingQrActive } from "@/lib/bookings-types";
-import { getStaffContext } from "@/lib/staff-session";
-import { verifyTicketImageSig } from "@/lib/whatsapp-ticket";
+import { isBookingQrActive, type BookingStatus } from "@/lib/bookings-types";
 import { buildTicketQrPayload } from "@/lib/ticket-qr";
 import { formatDateTime } from "@/lib/format-date";
 import { shapeArabicForOg } from "@/lib/arabic-reshape";
 
-export const runtime = "nodejs";
+export const runtime = "edge";
 export const dynamic = "force-dynamic";
 
 type RouteContext = { params: { id: string } | Promise<{ id: string }> };
+
+type MinimalBooking = {
+  id: string;
+  name: string;
+  company: string;
+  group_size: number;
+  preferred_at: string;
+  status: BookingStatus;
+};
 
 let cachedBoldFont: ArrayBuffer | null = null;
 let cachedRegularFont: ArrayBuffer | null = null;
 let cachedLogoDataUrl: string | null = null;
 
-function loadFontBuffer(relPath: string): ArrayBuffer | null {
-  try {
-    const abs = path.join(process.cwd(), relPath);
-    const buf = fs.readFileSync(abs);
-    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-  } catch {
-    return null;
-  }
+function imageSignSecret(): string {
+  return (
+    process.env.TICKET_IMAGE_SIGN_SECRET?.trim() ||
+    process.env.SUPABASE_SERVER_KEY?.trim() ||
+    process.env.SUPABASE_PUBLISHABLE_KEY?.trim() ||
+    "alghdeer-ticket-image"
+  );
 }
 
-function getAssets() {
+async function computeHmacHex(secret: string, message: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sigBuf = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+  return Array.from(new Uint8Array(sigBuf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function verifyTicketSigEdge(bookingId: string, provided: string | null): Promise<boolean> {
+  if (!provided) return false;
+  const expected = (await computeHmacHex(imageSignSecret(), `alghdeer:ticket-img:${bookingId.trim()}`)).slice(
+    0,
+    24
+  );
+  const a = provided.trim();
+  if (a.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ expected.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function fetchBookingRowEdge(id: string): Promise<MinimalBooking | null> {
+  const url = process.env.SUPABASE_URL?.trim().replace(/\/$/, "");
+  const apiKey = process.env.SUPABASE_PUBLISHABLE_KEY?.trim();
+  const serverKey = process.env.SUPABASE_SERVER_KEY?.trim();
+  if (!url || !apiKey || !serverKey) return null;
+
+  const res = await fetch(
+    `${url}/rest/v1/bookings?id=eq.${encodeURIComponent(id)}&select=id,name,company,group_size,preferred_at,status&limit=1`,
+    {
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${apiKey}`,
+        "x-alghdeer-key": serverKey,
+      },
+      cache: "no-store",
+    }
+  );
+  if (!res.ok) return null;
+  const rows = (await res.json()) as MinimalBooking[];
+  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+
+function arrayBufferToBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
+  return btoa(binary);
+}
+
+async function loadAssets(origin: string) {
   if (!cachedBoldFont) {
-    cachedBoldFont = loadFontBuffer(
-      "public/fonts/thmanyah typeface/thmanyahsans/otf/thmanyahsans-Bold.otf"
-    );
+    try {
+      const r = await fetch(
+        `${origin}/fonts/thmanyah%20typeface/thmanyahsans/otf/thmanyahsans-Bold.otf`
+      );
+      if (r.ok) cachedBoldFont = await r.arrayBuffer();
+    } catch {}
   }
   if (!cachedRegularFont) {
-    cachedRegularFont = loadFontBuffer(
-      "public/fonts/thmanyah typeface/thmanyahsans/otf/thmanyahsans-Regular.otf"
-    );
-  }
-  if (!cachedLogoDataUrl) {
     try {
-      const logoBuf = fs.readFileSync(path.join(process.cwd(), "public/logo-dark-bg.png"));
-      cachedLogoDataUrl = `data:image/png;base64,${logoBuf.toString("base64")}`;
+      const r = await fetch(
+        `${origin}/fonts/thmanyah%20typeface/thmanyahsans/otf/thmanyahsans-Regular.otf`
+      );
+      if (r.ok) cachedRegularFont = await r.arrayBuffer();
+    } catch {}
+  }
+  if (cachedLogoDataUrl === null) {
+    try {
+      const r = await fetch(`${origin}/logo-dark-bg.png`);
+      if (r.ok) {
+        const ab = await r.arrayBuffer();
+        cachedLogoDataUrl = `data:image/png;base64,${arrayBufferToBase64(ab)}`;
+      } else {
+        cachedLogoDataUrl = "";
+      }
     } catch {
       cachedLogoDataUrl = "";
     }
@@ -52,8 +127,25 @@ function getAssets() {
   return {
     boldFont: cachedBoldFont,
     regularFont: cachedRegularFont,
-    logoDataUrl: cachedLogoDataUrl,
+    logoDataUrl: cachedLogoDataUrl || "",
   };
+}
+
+function buildQrSvgDataUrl(payload: string): string {
+  const qr = QRCode.create(payload, { errorCorrectionLevel: "M" });
+  const size = qr.modules.size;
+  const margin = 2;
+  const total = size + margin * 2;
+  const parts: string[] = [];
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (qr.modules.get(r, c)) {
+        parts.push(`M${c + margin},${r + margin}h1v1h-1z`);
+      }
+    }
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#FAF4E4"/><path d="${parts.join("")}" fill="#111319"/></svg>`;
+  return `data:image/svg+xml;base64,${btoa(svg)}`;
 }
 
 export async function GET(req: Request, context: RouteContext) {
@@ -61,36 +153,32 @@ export async function GET(req: Request, context: RouteContext) {
   const url = new URL(req.url);
   const sig = url.searchParams.get("sig");
 
-  const sigOk = verifyTicketImageSig(id, sig);
-  const staff = sigOk ? null : await getStaffContext();
-  if (!sigOk && !staff) {
+  const sigOk = await verifyTicketSigEdge(id, sig);
+  if (!sigOk) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const booking = await getBooking(id, staff?.accessToken);
+  const booking = await fetchBookingRowEdge(id);
   if (!booking) {
     return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
   }
 
-  const when = formatDateTime(booking.preferredAt);
+  const when = formatDateTime(booking.preferred_at);
   const qrPayload = buildTicketQrPayload({
     id: booking.id,
     name: booking.name,
     preferredAt: when,
   });
-  const qrDataUrl = await QRCode.toDataURL(qrPayload, {
-    width: 460,
-    margin: 2,
-    errorCorrectionLevel: "M",
-    color: { dark: "#111319", light: "#FAF4E4" },
-  });
+  const qrDataUrl = buildQrSvgDataUrl(qrPayload);
 
-  const { boldFont, regularFont, logoDataUrl } = getAssets();
+  const { boldFont, regularFont, logoDataUrl } = await loadAssets(url.origin);
   const qrActive = isBookingQrActive(booking.status);
 
-  const eventTitleRaw =
-    booking.eventTitle ||
-    (booking.company && booking.company !== "—" ? booking.company : "مخيمات الغدير");
+  const rawCompany =
+    booking.company && booking.company !== "—"
+      ? booking.company.replace(/^فعالية:\s*/i, "").trim()
+      : "";
+  const eventTitleRaw = rawCompany || "مخيمات الغدير";
   const eventTitle = shapeArabicForOg(eventTitleRaw);
   const guestName = shapeArabicForOg(booking.name || "ضيف الغدير");
   const statusBadgeAr = shapeArabicForOg(qrActive ? "تذكرة مفعّلة للدخول" : "قيد المراجعة");
@@ -147,7 +235,6 @@ export async function GET(req: Request, context: RouteContext) {
             flexDirection: "column",
             alignItems: "center",
             gap: 18,
-            zIndex: 1,
           }}
         >
           {logoDataUrl ? (
@@ -160,7 +247,7 @@ export async function GET(req: Request, context: RouteContext) {
               style={{ objectFit: "contain" }}
             />
           ) : (
-            <div style={{ fontSize: 38, fontWeight: 700, color: "#E5C979", letterSpacing: 4 }}>
+            <div style={{ display: "flex", fontSize: 38, fontWeight: 700, color: "#E5C979", letterSpacing: 4 }}>
               ALGHDEER CAMP
             </div>
           )}
@@ -186,6 +273,7 @@ export async function GET(req: Request, context: RouteContext) {
 
           <div
             style={{
+              display: "flex",
               fontSize: 42,
               fontWeight: 700,
               color: "#F3D786",
@@ -210,13 +298,13 @@ export async function GET(req: Request, context: RouteContext) {
             padding: "28px 34px 24px",
             border: "4px solid #CBA135",
             boxShadow: "0 24px 60px rgba(0,0,0,0.55)",
-            zIndex: 1,
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qrDataUrl} alt={booking.id} width={390} height={390} />
           <div
             style={{
+              display: "flex",
               marginTop: 14,
               fontSize: 34,
               fontWeight: 700,
@@ -228,6 +316,7 @@ export async function GET(req: Request, context: RouteContext) {
           </div>
           <div
             style={{
+              display: "flex",
               marginTop: 6,
               fontSize: 19,
               fontWeight: 400,
@@ -245,7 +334,6 @@ export async function GET(req: Request, context: RouteContext) {
             display: "flex",
             flexDirection: "column",
             gap: 16,
-            zIndex: 1,
           }}
         >
           {/* Guest Name Card */}
@@ -262,10 +350,10 @@ export async function GET(req: Request, context: RouteContext) {
               padding: "16px 24px",
             }}
           >
-            <div style={{ fontSize: 18, color: "rgba(255,255,255,0.55)" }}>
+            <div style={{ display: "flex", fontSize: 18, color: "rgba(255,255,255,0.55)" }}>
               {guestLabelAr}
             </div>
-            <div style={{ fontSize: 36, fontWeight: 700, color: "#FFFFFF", marginTop: 4 }}>
+            <div style={{ display: "flex", fontSize: 36, fontWeight: 700, color: "#FFFFFF", marginTop: 4 }}>
               {guestName}
             </div>
           </div>
@@ -285,8 +373,8 @@ export async function GET(req: Request, context: RouteContext) {
                 padding: "14px 20px",
               }}
             >
-              <div style={{ fontSize: 17, color: "rgba(255,255,255,0.5)" }}>{dateLabelAr}</div>
-              <div style={{ fontSize: 25, fontWeight: 700, color: "#E5C979", marginTop: 4 }}>
+              <div style={{ display: "flex", fontSize: 17, color: "rgba(255,255,255,0.5)" }}>{dateLabelAr}</div>
+              <div style={{ display: "flex", fontSize: 25, fontWeight: 700, color: "#E5C979", marginTop: 4 }}>
                 {when}
               </div>
             </div>
@@ -303,11 +391,11 @@ export async function GET(req: Request, context: RouteContext) {
                 padding: "14px 20px",
               }}
             >
-              <div style={{ fontSize: 17, color: "rgba(255,255,255,0.5)" }}>
+              <div style={{ display: "flex", fontSize: 17, color: "rgba(255,255,255,0.5)" }}>
                 {guestsCountLabelAr}
               </div>
-              <div style={{ fontSize: 28, fontWeight: 700, color: "#FFFFFF", marginTop: 4 }}>
-                {booking.groupSize}
+              <div style={{ display: "flex", fontSize: 28, fontWeight: 700, color: "#FFFFFF", marginTop: 4 }}>
+                {String(booking.group_size || 1)}
               </div>
             </div>
           </div>
@@ -324,8 +412,8 @@ export async function GET(req: Request, context: RouteContext) {
               color: "rgba(255,255,255,0.48)",
             }}
           >
-            <div>www.alghder.com  •  @alghdeer_sa</div>
-            <div>{locationAr}</div>
+            <div style={{ display: "flex" }}>www.alghder.com  •  @alghdeer_sa</div>
+            <div style={{ display: "flex" }}>{locationAr}</div>
           </div>
         </div>
       </div>
