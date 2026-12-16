@@ -179,6 +179,17 @@ export async function POST(req: Request, context: RouteContext) {
       } else {
         failed += 1;
         errors.push({ id: target.id, name: target.name, error: res.error || "فشل الإرسال" });
+        if (res.reason === "template_pending") {
+          return NextResponse.json(
+            {
+              ok: false,
+              error:
+                res.error ||
+                "بوت الواتساب ما زال في وضع انتظار موافقة القالب (template_pending) — أوقفنا الدفعة حتى يتم تفعيل القالب.",
+            },
+            { status: 400 }
+          );
+        }
       }
       // Small pacing delay between messages
       if (i < batch.length - 1) await sleep(250);

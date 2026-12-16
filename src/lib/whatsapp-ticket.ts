@@ -172,6 +172,29 @@ export async function sendWhatsAppTicket(
       };
     }
 
+    // Guard: if this was a LIVE send (not dryRun), never mark as sent if the worker
+    // stayed in dry_run / template_pending mode!
+    const parsedObj =
+      parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    const workerStatus = typeof parsedObj?.status === "string" ? parsedObj.status : "";
+    const workerWhy = typeof parsedObj?.why === "string" ? parsedObj.why : "";
+    if (!options.dryRun && (workerStatus === "dry_run" || workerWhy === "template_pending")) {
+      return {
+        ok: false,
+        status: res.status,
+        reason: workerWhy || workerStatus,
+        phone,
+        imageUrl,
+        workerResponse: parsed,
+        error:
+          workerWhy === "template_pending"
+            ? "بوت الواتساب ما زال في وضع انتظار موافقة القالب (template_pending) — لم تُرسل الرسالة فعليًا ولن تُعلَّم كمُرسلة."
+            : `رد البوت بحالة ${workerStatus} بدل الإرسال الفعلي — لم تُعلَّم كمُرسلة.`,
+      };
+    }
+
     if (!options.dryRun) {
       try {
         await markBookingWhatsAppSent(target.id, phone, options.staffAccessToken);
