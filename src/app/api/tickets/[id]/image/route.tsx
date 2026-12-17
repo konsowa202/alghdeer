@@ -423,7 +423,7 @@ export async function GET(req: Request, context: RouteContext) {
       height: 1350,
       fonts,
       headers: {
-        "Cache-Control": "public, max-age=1800, s-maxage=1800",
+        "Cache-Control": "public, max-age=60, s-maxage=60",
       },
     }
   );

@@ -648,6 +648,34 @@ export async function saveEventCampaign(
   const saved = (await res.json()) as DatabaseRow[];
   const parsed = saved[0] ? parseConfigRow(saved[0]) : null;
   if (!parsed) throw new Error("تعذر حفظ الفعالية في قاعدة البيانات.");
+
+  // If the campaign's eventDate changed, sync preferred_at across all existing registrations
+  if (existing && existing.eventDate !== parsed.eventDate) {
+    try {
+      const regs = await listEventRegistrations(parsed.slug, staffAccessToken);
+      const staleIds = regs
+        .filter((r) => r.eventDate !== parsed.eventDate)
+        .map((r) => r.id);
+      if (staleIds.length > 0) {
+        const idList = staleIds.map((id) => `"${id}"`).join(",");
+        await dbRequest(
+          `?id=in.(${encodeURIComponent(idList)})`,
+          {
+            method: "PATCH",
+            headers: { Prefer: "return=minimal" },
+            body: JSON.stringify({
+              preferred_at: parsed.eventDate,
+              updated_at: new Date().toISOString(),
+            }),
+          },
+          staffAccessToken
+        );
+      }
+    } catch (err) {
+      console.warn("[events] failed to propagate eventDate change to registrations:", err);
+    }
+  }
+
   return parsed;
 }
 

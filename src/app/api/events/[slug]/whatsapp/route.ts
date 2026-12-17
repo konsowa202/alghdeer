@@ -92,7 +92,7 @@ export async function POST(req: Request, context: RouteContext) {
           name: target.name,
           phone: target.phone,
           eventTitle: event.titleAr,
-          preferredAt: target.eventDate,
+          preferredAt: event.eventDate,
           whatsappSentAt: target.whatsappSentAt,
         },
         { dryRun: true, origin, staffAccessToken: staff.accessToken }
@@ -122,7 +122,7 @@ export async function POST(req: Request, context: RouteContext) {
           name: target.name,
           phone: target.phone,
           eventTitle: event.titleAr,
-          preferredAt: target.eventDate,
+          preferredAt: event.eventDate,
           whatsappSentAt: target.whatsappSentAt,
         },
         {
@@ -155,7 +155,7 @@ export async function POST(req: Request, context: RouteContext) {
         : []
     );
     const eligibleUnsent = unsentRegs.filter((r) => !excludeSet.has(r.id));
-    const batchLimit = Math.max(1, Math.min(12, Math.trunc(Number(body.limit) || 10)));
+    const batchLimit = Math.max(1, Math.min(6, Math.trunc(Number(body.limit) || 6)));
     const batch = eligibleUnsent.slice(0, batchLimit);
     let sent = 0;
     let failed = 0;
@@ -169,7 +169,7 @@ export async function POST(req: Request, context: RouteContext) {
           name: target.name,
           phone: target.phone,
           eventTitle: event.titleAr,
-          preferredAt: target.eventDate,
+          preferredAt: event.eventDate,
           whatsappSentAt: target.whatsappSentAt,
         },
         { dryRun: false, origin, staffAccessToken: staff.accessToken }
@@ -180,8 +180,8 @@ export async function POST(req: Request, context: RouteContext) {
         failed += 1;
         errors.push({ id: target.id, name: target.name, error: res.error || "فشل الإرسال" });
       }
-      // Small pacing delay between messages
-      if (i < batch.length - 1) await sleep(250);
+      // Pacing delay (>1s) to respect Cloudflare KV 1-write/sec rate limit
+      if (i < batch.length - 1) await sleep(1150);
     }
 
     return NextResponse.json({
