@@ -78,7 +78,8 @@ export function buildEventSheetTable(
   const rows = registrations.map((reg) => [
     reg.id,
     BOOKING_STATUS_LABELS[reg.status] || reg.status,
-    reg.mode === "individual" ? "فردي" : "جماعي",
+    (reg.ticketLabel || (reg.mode === "individual" ? "فردي" : "جماعي")) +
+      (reg.isLead ? " (شاف السعر ولم يؤكد)" : ""),
     String(reg.groupSize),
     reg.totalPrice !== undefined
       ? reg.totalPrice > 0

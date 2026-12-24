@@ -16,6 +16,7 @@ import {
   EyeOff,
   FileSpreadsheet,
   Globe,
+  LayoutTemplate,
   Lock,
   MessageCircle,
   Phone,
@@ -50,8 +51,10 @@ import {
   type EventRegistrationRecord,
 } from "@/lib/events-types";
 import { matchesNormalizedQuery } from "@/lib/search-normalize";
-import { toDatetimeLocalValue } from "@/lib/format-datetime-local";
+import { isoToRiyadhLocal, riyadhLocalToIso } from "@/lib/format-date";
 import { formatCreated, formatWhen, StatusBadge, telHref, waHref } from "./booking-shared";
+import { DEC31_TEMPLATE } from "@/lib/event-sections";
+import EventPageBuilder from "./EventPageBuilder";
 import GoogleSheetsSyncModal from "./GoogleSheetsSyncModal";
 import TicketPassModal from "./TicketPassModal";
 import WhatsAppBroadcastModal from "./WhatsAppBroadcastModal";
@@ -95,7 +98,6 @@ const FIELD_TYPE_LABELS: Record<EventFieldType, string> = {
 
 function makeEmptyDraft(): EditorDraft {
   const target = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  target.setHours(19, 0, 0, 0);
   return {
     slug: "",
     titleAr: "",
@@ -105,7 +107,7 @@ function makeEmptyDraft(): EditorDraft {
     descriptionAr: "",
     descriptionEn: "",
     internalNote: "",
-    eventDateLocal: toDatetimeLocalValue(target),
+    eventDateLocal: `${isoToRiyadhLocal(target.toISOString()).slice(0, 10)}T19:00`,
     locationAr: "مخيم الغدير — طريق بريمان، جدة",
     locationEn: "ALGHDEER Camp — Briman Road, Jeddah",
     mode: "individual",
@@ -134,7 +136,7 @@ function campaignToDraft(c: EventCampaignSummary): EditorDraft {
     descriptionAr: c.descriptionAr,
     descriptionEn: c.descriptionEn,
     internalNote: c.internalNote,
-    eventDateLocal: toDatetimeLocalValue(new Date(c.eventDate)),
+    eventDateLocal: isoToRiyadhLocal(c.eventDate),
     locationAr: c.locationAr,
     locationEn: c.locationEn,
     mode: c.mode,
@@ -183,7 +185,7 @@ export default function EventsCampaignPanel() {
 
   // Registration filters
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | BookingStatus | "checked_in">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | BookingStatus | "checked_in" | "lead">("all");
   const [ticketModalReg, setTicketModalReg] = useState<EventRegistrationRecord | null>(null);
   const [sheetsModalOpen, setSheetsModalOpen] = useState(false);
   const [whatsappModalOpen, setWhatsappModalOpen] = useState(false);
@@ -191,6 +193,9 @@ export default function EventsCampaignPanel() {
   // Campaign Builder modal state
   const [editorOpen, setEditorOpen] = useState(false);
   const [draft, setDraft] = useState<EditorDraft>(() => makeEmptyDraft());
+  const [builderSlug, setBuilderSlug] = useState("");
+  const builderCampaign = campaigns.find((c) => c.slug === builderSlug);
+  const [creatingTemplate, setCreatingTemplate] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftError, setDraftError] = useState("");
 
@@ -247,7 +252,11 @@ export default function EventsCampaignPanel() {
 
   const filteredRegistrations = useMemo(() => {
     return campaignRegistrations.filter((reg) => {
-      if (statusFilter === "checked_in") {
+      if (statusFilter === "lead") {
+        if (!reg.isLead) return false;
+      } else if (statusFilter === "pending" && reg.isLead) {
+        return false;
+      } else if (statusFilter === "checked_in") {
         if (reg.checkedInCount <= 0) return false;
       } else if (statusFilter !== "all" && reg.status !== statusFilter) {
         return false;
@@ -414,7 +423,8 @@ export default function EventsCampaignPanel() {
     const rows = filteredRegistrations.map((reg) => [
       reg.id,
       BOOKING_STATUS_LABELS[reg.status],
-      reg.mode === "individual" ? "فردي" : "جماعي",
+      (reg.ticketLabel || (reg.mode === "individual" ? "فردي" : "جماعي")) +
+        (reg.isLead ? " (شاف السعر ولم يؤكد)" : ""),
       reg.groupSize,
       reg.totalPrice !== undefined ? (reg.totalPrice > 0 ? reg.totalPrice : "مجاني") : "—",
       `${reg.checkedInCount}/${reg.groupSize}`,
@@ -442,6 +452,39 @@ export default function EventsCampaignPanel() {
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  /** Opens the 31 December event in the builder, creating it from the template the first time. */
+  async function openTemplateEvent() {
+    const slug = DEC31_TEMPLATE.slug;
+    if (!campaigns.some((c) => c.slug === slug)) {
+      setCreatingTemplate(true);
+      setError("");
+      try {
+        const fields = cloneDefaultFields(["full_name", "phone", "email"]).map((f) =>
+          f.id === "email" ? { ...f, required: false } : f
+        );
+        const res = await fetch("/api/events", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ ...DEC31_TEMPLATE, fields }),
+        });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          setError(body.error || "تعذر إنشاء الفعالية من القالب.");
+          return;
+        }
+        await loadData();
+      } catch {
+        setError("انقطع الاتصال أثناء إنشاء الفعالية.");
+        return;
+      } finally {
+        setCreatingTemplate(false);
+      }
+    }
+    setSelectedSlug(slug);
+    setBuilderSlug(slug);
   }
 
   function openNewModal() {
@@ -512,7 +555,6 @@ export default function EventsCampaignPanel() {
 
     setSavingDraft(true);
     try {
-      const parsedDate = draft.eventDateLocal ? new Date(draft.eventDateLocal) : new Date();
       const payload = {
         slug: draft.slug.trim() || undefined,
         originalSlug: draft.originalSlug,
@@ -523,9 +565,7 @@ export default function EventsCampaignPanel() {
         descriptionAr: draft.descriptionAr.trim(),
         descriptionEn: draft.descriptionEn.trim(),
         internalNote: draft.internalNote.trim(),
-        eventDate: Number.isFinite(parsedDate.getTime())
-          ? parsedDate.toISOString()
-          : new Date().toISOString(),
+        eventDate: riyadhLocalToIso(draft.eventDateLocal) ?? new Date().toISOString(),
         locationAr: draft.locationAr.trim() || "مخيم الغدير — طريق بريمان، جدة",
         locationEn: draft.locationEn.trim() || "ALGHDEER Camp — Briman Road, Jeddah",
         mode: draft.mode,
@@ -593,6 +633,15 @@ export default function EventsCampaignPanel() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={creatingTemplate || loading}
+            onClick={() => void openTemplateEvent()}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#cba135]/40 bg-[#cba135]/10 px-3.5 py-2.5 text-xs font-bold text-[#e5c979] hover:bg-[#cba135]/20 disabled:opacity-50"
+          >
+            <LayoutTemplate size={14} />
+            {creatingTemplate ? "جاري الإنشاء..." : "فعالية 31 ديسمبر"}
+          </button>
           <button
             type="button"
             onClick={() => void loadData()}
@@ -726,7 +775,12 @@ export default function EventsCampaignPanel() {
                           {c.showOnLanding ? "ظاهر بالموقع" : "رابط خاص فقط"}
                         </span>
 
-                        {c.showPrice ? (
+                        {c.ticketTypes.length > 0 ? (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#cba135]/15 border border-[#cba135]/30 px-2 py-0.5 text-[10px] font-bold text-[#e5c979]">
+                            <Tag size={10} />
+                            {c.ticketTypes.map((t) => `${t.labelAr} ${t.price}`).join(" • ")}
+                          </span>
+                        ) : c.showPrice ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-[#cba135]/15 border border-[#cba135]/30 px-2 py-0.5 text-[10px] font-bold text-[#e5c979]">
                             <Tag size={10} />
                             {c.pricePerPerson > 0 ? `${c.pricePerPerson} ر.س` : "مجاني"}
@@ -814,6 +868,7 @@ export default function EventsCampaignPanel() {
                       {c.showOnLanding ? "إخفاء من الموقع" : "إظهار بالموقع"}
                     </button>
 
+                    {c.ticketTypes.length === 0 ? (
                     <button
                       type="button"
                       disabled={busyId === `cfg:${c.slug}`}
@@ -829,6 +884,7 @@ export default function EventsCampaignPanel() {
                       <Tag size={11} />
                       {c.showPrice ? "إخفاء السعر" : "إظهار السعر"}
                     </button>
+                    ) : null}
 
                     <button
                       type="button"
@@ -846,7 +902,7 @@ export default function EventsCampaignPanel() {
                       className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[10px] font-bold text-white/70 hover:text-white"
                     >
                       <ExternalLink size={11} />
-                      فتح الفورم
+                      فتح الصفحة
                     </a>
                   </div>
                 </div>
@@ -879,6 +935,14 @@ export default function EventsCampaignPanel() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBuilderSlug(selectedCampaign.slug)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#cba135] px-3 py-2 text-xs font-black text-black hover:bg-[#dcb64f]"
+                    >
+                      <LayoutTemplate size={14} />
+                      تصميم الصفحة
+                    </button>
                     <button
                       type="button"
                       onClick={() => openEditModal(selectedCampaign)}
@@ -1009,6 +1073,7 @@ export default function EventsCampaignPanel() {
                       [
                         ["all", "الكل"],
                         ["pending", "قيد المراجعة"],
+                        ["lead", `شاف السعر ولم يؤكد (${selectedCampaign.leadCount})`],
                         ["confirmed", "مؤكد"],
                         ["checked_in", "دخل البوابة"],
                         ["cancelled", "ملغى"],
@@ -1072,7 +1137,9 @@ export default function EventsCampaignPanel() {
                                 </span>
                                 <StatusBadge status={reg.status} />
                                 <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-white/70">
-                                  {reg.mode === "individual"
+                                  {reg.ticketLabel
+                                    ? `${reg.ticketLabel} • ${reg.groupSize}`
+                                    : reg.mode === "individual"
                                     ? "فردي • 1 شخص"
                                     : `جماعي • ${reg.groupSize} أشخاص`}
                                 </span>
@@ -1088,6 +1155,11 @@ export default function EventsCampaignPanel() {
                                 {reg.totalPrice !== undefined ? (
                                   <span className="rounded-full border border-[#cba135]/30 bg-[#cba135]/10 px-2 py-0.5 text-[10px] font-bold text-[#e5c979]">
                                     {reg.totalPrice > 0 ? `${reg.totalPrice} ر.س` : "مجاني"}
+                                  </span>
+                                ) : null}
+                                {reg.isLead ? (
+                                  <span className="rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                                    شاف السعر ولم يؤكد
                                   </span>
                                 ) : null}
                                 {reg.whatsappSentAt ? (
@@ -1258,6 +1330,15 @@ export default function EventsCampaignPanel() {
           )}
         </div>
       </div>
+
+      {builderCampaign ? (
+        <EventPageBuilder
+          key={builderCampaign.slug}
+          campaign={builderCampaign}
+          onClose={() => setBuilderSlug("")}
+          onSaved={loadData}
+        />
+      ) : null}
 
       {/* CAMPAIGN BUILDER MODAL */}
       {editorOpen ? (
@@ -1591,6 +1672,11 @@ export default function EventsCampaignPanel() {
                 </div>
 
                 {/* Optional Pricing Controls (Show / Hide Price) */}
+                {campaigns.some((c) => c.slug === draft.originalSlug && c.ticketTypes.length > 0) ? (
+                  <p className="rounded-xl border border-[#cba135]/25 bg-[#cba135]/[0.04] p-3.5 text-xs font-bold text-[#e5c979]">
+                    هذه الفعالية لها أنواع تذاكر بأسعار مختلفة. عدّلها من «تصميم الصفحة».
+                  </p>
+                ) : (
                 <div className="rounded-xl border border-[#cba135]/25 bg-[#cba135]/[0.04] p-3.5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="flex items-center gap-2.5 cursor-pointer">
@@ -1659,6 +1745,7 @@ export default function EventsCampaignPanel() {
                     </div>
                   ) : null}
                 </div>
+                )}
               </div>
 
               {/* 3. Dynamic Form Fields Builder */}

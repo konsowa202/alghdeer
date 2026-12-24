@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import type { BookingCheckInEntry, BookingStatus } from "./bookings-types";
 import { isBookingStatus } from "./bookings-types";
+import { sanitizeSections, sanitizeTicketTypes, type EventSection, type EventTicketType } from "./event-sections";
 import {
   cloneDefaultFields,
   slugifyEvent,
@@ -46,6 +47,11 @@ type StoredRegEntry = {
   answers?: Record<string, string>;
   unitPrice?: number;
   totalPrice?: number;
+  ticketTypeId?: string;
+  ticketLabel?: string;
+  priceStage?: "quoted" | "accepted";
+  /** Lets only the visitor who received the price confirm or change it. */
+  quoteToken?: string;
 };
 
 function dbConfig(staffAccessToken?: string) {
@@ -201,6 +207,8 @@ function parseConfigRow(row: DatabaseRow): EventCampaign | null {
     isOpen: cfg.isOpen !== false,
     autoConfirm: Boolean(cfg.autoConfirm),
     fields: sanitizeFieldConfigs(cfg.fields),
+    sections: sanitizeSections(cfg.sections),
+    ticketTypes: sanitizeTicketTypes(cfg.ticketTypes),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at || row.created_at).toISOString(),
   };
@@ -267,6 +275,8 @@ function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null 
     ...(typeof meta?.totalPrice === "number" && Number.isFinite(meta.totalPrice)
       ? { totalPrice: meta.totalPrice }
       : {}),
+    ...(stripCtrl(meta?.ticketLabel) ? { ticketLabel: stripCtrl(meta?.ticketLabel) } : {}),
+    ...(meta?.priceStage === "quoted" && row.status === "pending" ? { isLead: true } : {}),
     ...(whatsappSentAt ? { whatsappSentAt } : {}),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
@@ -305,6 +315,8 @@ function buildDefaultTestEvent(): EventCampaign {
     isOpen: true,
     autoConfirm: false,
     fields: cloneDefaultFields(["full_name", "phone", "email", "tiktok", "instagram"]),
+    sections: [],
+    ticketTypes: [],
     createdAt: iso,
     updatedAt: iso,
   };
@@ -347,6 +359,8 @@ function buildDefaultOpenEvent(): EventCampaign {
     isOpen: true,
     autoConfirm: false,
     fields,
+    sections: [],
+    ticketTypes: [],
     createdAt: iso,
     updatedAt: iso,
   };
@@ -468,11 +482,12 @@ export async function listEventCampaignSummaries(
   ]);
   return campaigns.map((campaign) => {
     const mine = regs.filter((r) => r.eventSlug === campaign.slug);
-    const active = mine.filter((r) => r.status !== "cancelled");
+    const active = mine.filter((r) => r.status !== "cancelled" && !r.isLead);
     return {
       ...campaign,
       registeredCount: active.length,
       registeredGuests: active.reduce((acc, r) => acc + r.groupSize, 0),
+      leadCount: mine.filter((r) => r.isLead).length,
       confirmedCount: active.filter((r) => r.status === "confirmed" || r.status === "deposit").length,
       pendingCount: active.filter((r) => r.status === "pending").length,
       checkedInGuests: active.reduce((acc, r) => acc + r.checkedInCount, 0),
@@ -484,7 +499,9 @@ function toPublicEvent(
   campaign: EventCampaign,
   regs: EventRegistrationRecord[]
 ): PublicEventCampaign {
-  const active = regs.filter((r) => r.eventSlug === campaign.slug && r.status !== "cancelled");
+  const active = regs.filter(
+    (r) => r.eventSlug === campaign.slug && r.status !== "cancelled" && !r.isLead
+  );
   const registeredGuests = active.reduce((acc, r) => acc + r.groupSize, 0);
   const spotsLeft =
     campaign.capacity > 0 ? Math.max(0, campaign.capacity - registeredGuests) : null;
@@ -492,6 +509,7 @@ function toPublicEvent(
     internalNote: _hidden,
     googleSheetUrl: _sheetUrl,
     googleSheetWebhookUrl: _webhookUrl,
+    ticketTypes,
     ...publicFields
   } = campaign;
   void _hidden;
@@ -499,6 +517,12 @@ function toPublicEvent(
   void _webhookUrl;
   return {
     ...publicFields,
+    // With ticket categories no price may reach the browser before the last step.
+    ...(ticketTypes.length > 0 ? { showPrice: false, pricePerPerson: 0 } : {}),
+    ticketTypes: ticketTypes.map(({ price: _price, ...t }) => {
+      void _price;
+      return t;
+    }),
     registeredCount: active.length,
     registeredGuests,
     spotsLeft,
@@ -562,6 +586,8 @@ export type SaveEventCampaignInput = {
   isOpen?: boolean;
   autoConfirm?: boolean;
   fields?: EventFieldConfig[];
+  sections?: EventSection[];
+  ticketTypes?: EventTicketType[];
 };
 
 export async function saveEventCampaign(
@@ -631,6 +657,8 @@ export async function saveEventCampaign(
     isOpen: input.isOpen ?? existing?.isOpen ?? true,
     autoConfirm: input.autoConfirm ?? existing?.autoConfirm ?? false,
     fields: input.fields ? sanitizeFieldConfigs(input.fields) : existing?.fields || cloneDefaultFields(),
+    sections: sanitizeSections(input.sections ?? existing?.sections),
+    ticketTypes: sanitizeTicketTypes(input.ticketTypes ?? existing?.ticketTypes),
     createdAt: existing?.createdAt || now,
     updatedAt: now,
   };
@@ -695,15 +723,35 @@ export async function deleteEventCampaign(
   return ((await res.json()) as { id: string }[]).length > 0;
 }
 
+/** Null when the seats fit, otherwise the message to show. Unconfirmed price views hold no seat. */
+async function capacityError(event: EventCampaign, guests: number): Promise<string | null> {
+  if (event.capacity <= 0) return null;
+  const used = (await listEventRegistrations(event.slug))
+    .filter((r) => r.status !== "cancelled" && !r.isLead)
+    .reduce((acc, r) => acc + r.groupSize, 0);
+  if (used + guests <= event.capacity) return null;
+  const left = Math.max(0, event.capacity - used);
+  return left === 0
+    ? "اكتمل العدد المسموح به في هذه الفعالية."
+    : `المتبقي فقط ${left} مقعد في هذه الفعالية.`;
+}
+
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 
 export type CreateEventRegResult =
-  | { ok: true; registration: EventRegistrationRecord; event: EventCampaign }
+  | { ok: true; registration: EventRegistrationRecord; event: EventCampaign; quoteToken?: string }
   | { ok: false; error: string; statusCode: number };
 
 export async function createEventRegistration(
   slug: string,
-  payload: { answers: Record<string, unknown>; groupSize?: number }
+  payload: {
+    answers: Record<string, unknown>;
+    groupSize?: number;
+    ticketTypeId?: string;
+    /** Set when the visitor goes back from the price and changes something. */
+    quoteId?: string;
+    quoteToken?: string;
+  }
 ): Promise<CreateEventRegResult> {
   const event = await getEventCampaignBySlug(slug);
   if (!event) {
@@ -736,31 +784,22 @@ export async function createEventRegistration(
     if (val) answers[field.id] = val;
   }
 
-  const groupSize =
-    event.mode === "individual"
+  const ticketType = event.ticketTypes.find((t) => t.id === payload.ticketTypeId);
+  if (event.ticketTypes.length > 0 && !ticketType) {
+    return { ok: false, error: "يرجى اختيار نوع التذكرة.", statusCode: 400 };
+  }
+
+  const groupSize = ticketType
+    ? ticketType.guests
+    : event.mode === "individual"
       ? 1
       : Math.max(
           event.minGroupSize,
           Math.min(event.maxGroupSize, Math.trunc(Number(payload.groupSize) || event.minGroupSize))
         );
 
-  if (event.capacity > 0) {
-    const existingRegs = await listEventRegistrations(event.slug);
-    const used = existingRegs
-      .filter((r) => r.status !== "cancelled")
-      .reduce((acc, r) => acc + r.groupSize, 0);
-    if (used + groupSize > event.capacity) {
-      const left = Math.max(0, event.capacity - used);
-      return {
-        ok: false,
-        error:
-          left === 0
-            ? "اكتمل العدد المسموح به في هذه الفعالية."
-            : `المتبقي فقط ${left} مقعد في هذه الفعالية.`,
-        statusCode: 409,
-      };
-    }
-  }
+  const full = await capacityError(event, groupSize);
+  if (full) return { ok: false, error: full, statusCode: 409 };
 
   const name = (answers.full_name || Object.values(answers)[0] || "ضيف الغدير").slice(0, 120);
   const safeName = name.length >= 2 ? name : `${name} ضيف`.slice(0, 120);
@@ -770,24 +809,69 @@ export async function createEventRegistration(
   const summaryParts = enabledFields
     .filter((f) => f.id !== "full_name" && f.id !== "phone" && f.id !== "email" && answers[f.id])
     .map((f) => `${f.labelAr}: ${answers[f.id]}`);
-  const unitPrice = event.showPrice ? event.pricePerPerson : undefined;
-  const totalPrice =
-    event.showPrice && event.pricePerPerson > 0
+  const unitPrice = ticketType ? undefined : event.showPrice ? event.pricePerPerson : undefined;
+  const totalPrice = ticketType
+    ? ticketType.price
+    : event.showPrice && event.pricePerPerson > 0
       ? Math.round(event.pricePerPerson * groupSize * 100) / 100
       : event.showPrice
         ? 0
         : undefined;
-  const priceSummary =
-    event.showPrice
+  const priceSummary = ticketType
+    ? `السعر: ${ticketType.price} ر.س`
+    : event.showPrice
       ? event.pricePerPerson > 0
         ? `السعر: ${event.pricePerPerson} ر.س × ${groupSize} = ${totalPrice} ر.س`
         : "السعر: مجاني"
       : "";
-  const modeNote = event.mode === "individual" ? "تسجيل فردي (1 شخص)" : `تسجيل جماعي (${groupSize} أشخاص)`;
+  const modeNote = ticketType
+    ? `تذكرة ${ticketType.labelAr} (${groupSize})`
+    : event.mode === "individual" ? "تسجيل فردي (1 شخص)" : `تسجيل جماعي (${groupSize} أشخاص)`;
   const notes = [modeNote, priceSummary, ...summaryParts].filter(Boolean).join(" | ").slice(0, 3900);
 
-  const initialStatus: BookingStatus = event.autoConfirm ? "confirmed" : "pending";
+  // With ticket categories the details are saved first, then the visitor sees the price and confirms.
+  const initialStatus: BookingStatus = event.autoConfirm && !ticketType ? "confirmed" : "pending";
   const createdAt = new Date().toISOString();
+  const quoteToken = ticketType ? randomUUID() : undefined;
+  const history = [
+    {
+      type: "event_reg" as const,
+      eventSlug: event.slug,
+      eventTitle: event.titleAr,
+      mode: event.mode,
+      answers,
+      ...(unitPrice !== undefined ? { unitPrice } : {}),
+      ...(totalPrice !== undefined ? { totalPrice } : {}),
+      ...(ticketType
+        ? {
+            ticketTypeId: ticketType.id,
+            ticketLabel: ticketType.labelAr,
+            priceStage: "quoted" as const,
+            quoteToken,
+          }
+        : {}),
+    },
+    { status: initialStatus, at: createdAt },
+  ];
+
+  if (ticketType && payload.quoteId && payload.quoteToken) {
+    const current = await findQuote(event.slug, payload.quoteId, payload.quoteToken);
+    if (current?.meta.priceStage === "quoted" && current.row.status === "pending") {
+      const res = await dbRequest(
+        `?id=eq.${encodeURIComponent(current.row.id)}&status=eq.pending&select=*`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({
+            name: safeName, phone, email, group_size: groupSize, notes, history, updated_at: createdAt,
+          }),
+        }
+      );
+      const rows = (await res.json()) as DatabaseRow[];
+      const reg = rows[0] ? parseRegistrationRow(rows[0]) : null;
+      if (reg) return { ok: true, registration: reg, event, quoteToken };
+    }
+  }
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const id = `${REG_PREFIX}${randomUUID().substring(0, 6).toUpperCase()}`;
@@ -804,18 +888,7 @@ export async function createEventRegistration(
       source: "website",
       created_at: createdAt,
       updated_at: createdAt,
-      history: [
-        {
-          type: "event_reg",
-          eventSlug: event.slug,
-          eventTitle: event.titleAr,
-          mode: event.mode,
-          answers,
-          ...(unitPrice !== undefined ? { unitPrice } : {}),
-          ...(totalPrice !== undefined ? { totalPrice } : {}),
-        },
-        { status: initialStatus, at: createdAt },
-      ],
+      history,
     };
 
     try {
@@ -827,7 +900,7 @@ export async function createEventRegistration(
       const inserted = (await res.json()) as DatabaseRow[];
       const reg = inserted[0] ? parseRegistrationRow(inserted[0]) : null;
       if (!reg) throw new Error("Failed to parse inserted registration");
-      return { ok: true, registration: reg, event };
+      return { ok: true, registration: reg, event, quoteToken };
     } catch (error) {
       if (attempt < 4 && error instanceof Error && error.message.includes("(409)")) continue;
       throw error;
@@ -835,4 +908,65 @@ export async function createEventRegistration(
   }
 
   return { ok: false, error: "تعذر إصدار رقم التذكرة، حاول مرة أخرى.", statusCode: 500 };
+}
+
+async function findQuote(
+  slug: string,
+  id: string,
+  token: string
+): Promise<{ row: DatabaseRow; meta: StoredRegEntry } | null> {
+  if (!/^EVT-[A-Z0-9]{6}$/.test(id) || token.length < 30) return null;
+  const res = await dbRequest(`?id=eq.${encodeURIComponent(id)}&select=*`);
+  const row = ((await res.json()) as DatabaseRow[])[0];
+  const meta = (Array.isArray(row?.history) ? row.history : []).find(
+    (e): e is StoredRegEntry =>
+      Boolean(e) && typeof e === "object" && (e as { type?: unknown }).type === "event_reg"
+  );
+  return row && meta && meta.eventSlug === slug && meta.quoteToken === token ? { row, meta } : null;
+}
+
+/** Last step: the visitor accepts the price they were shown, which turns the saved details into a ticket. */
+export async function acceptEventQuote(
+  slug: string,
+  id: string,
+  token: string
+): Promise<(CreateEventRegResult & { ok: true; alreadyAccepted: boolean }) | (CreateEventRegResult & { ok: false })> {
+  const event = await getEventCampaignBySlug(slug);
+  const found = event ? await findQuote(event.slug, id, token) : null;
+  if (!event || !found || found.row.status === "cancelled") {
+    return { ok: false, error: "انتهت صلاحية هذا السعر. أعد إرسال بياناتك.", statusCode: 404 };
+  }
+  const { row, meta } = found;
+  const before = parseRegistrationRow(row)!;
+  if (meta.priceStage === "accepted") {
+    return { ok: true, registration: before, event, alreadyAccepted: true };
+  }
+  if (!event.isOpen) {
+    return { ok: false, error: "التسجيل في هذه الفعالية مغلق حاليًا.", statusCode: 409 };
+  }
+  if (before.isLead) {
+    const full = await capacityError(event, row.group_size);
+    if (full) return { ok: false, error: full, statusCode: 409 };
+  }
+
+  const at = new Date().toISOString();
+  const status: BookingStatus = row.status === "pending" && event.autoConfirm ? "confirmed" : row.status;
+  const history = (row.history as unknown[]).map((e) =>
+    e === meta ? { ...meta, priceStage: "accepted" } : e
+  );
+  if (status !== row.status) history.push({ status, at });
+  const res = await dbRequest(
+    `?id=eq.${encodeURIComponent(id)}&status=eq.${encodeURIComponent(row.status)}&select=*`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ status, history, updated_at: at }),
+    }
+  );
+  const saved = ((await res.json()) as DatabaseRow[])[0];
+  const registration = saved ? parseRegistrationRow(saved) : null;
+  if (!registration) {
+    return { ok: false, error: "تعذر تأكيد الحجز، حاول مرة أخرى.", statusCode: 409 };
+  }
+  return { ok: true, registration, event, alreadyAccepted: false };
 }

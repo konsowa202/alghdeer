@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getPublicEventBySlug } from "@/lib/events-store";
 import EventRegistrationView from "@/components/v2/EventRegistrationView";
+import EventLandingView from "@/components/v2/event/EventLandingView";
 
 export const dynamic = "force-dynamic";
 
@@ -14,5 +15,6 @@ export default async function PublicEventRegistrationPage(props: PageProps) {
   if (!event) {
     notFound();
   }
+  if (event.sections.length > 0) return <EventLandingView event={event} />;
   return <EventRegistrationView initialEvent={event} />;
 }

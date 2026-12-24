@@ -1,4 +1,5 @@
 import type { BookingStatus } from "./bookings-types";
+import type { EventSection, EventTicketType } from "./event-sections";
 
 export type EventAttendanceMode = "individual" | "group";
 
@@ -67,6 +68,10 @@ export type EventCampaign = {
   /** If true, issued tickets start as "confirmed" (QR immediately active); otherwise "pending" until staff confirms. */
   autoConfirm: boolean;
   fields: EventFieldConfig[];
+  /** Landing page sections in order; empty = the simple registration page. */
+  sections: EventSection[];
+  /** Priced categories; when present they replace pricePerPerson and the price is shown last. */
+  ticketTypes: EventTicketType[];
   createdAt: string;
   updatedAt: string;
 };
@@ -74,8 +79,10 @@ export type EventCampaign = {
 /** Safe public projection (strips staff-only internalNote and Google Sheets links). */
 export type PublicEventCampaign = Omit<
   EventCampaign,
-  "internalNote" | "googleSheetUrl" | "googleSheetWebhookUrl"
+  "internalNote" | "googleSheetUrl" | "googleSheetWebhookUrl" | "ticketTypes"
 > & {
+  /** Prices are withheld: the visitor only gets one after submitting their details. */
+  ticketTypes: Omit<EventTicketType, "price">[];
   registeredCount: number;
   registeredGuests: number;
   spotsLeft: number | null;
@@ -98,6 +105,9 @@ export type EventRegistrationRecord = {
   checkedInCount: number;
   unitPrice?: number;
   totalPrice?: number;
+  ticketLabel?: string;
+  /** Saw the price but has not confirmed yet: holds no seat and gets no ticket. */
+  isLead?: boolean;
   whatsappSentAt?: string;
   createdAt: string;
   updatedAt?: string;
@@ -106,6 +116,8 @@ export type EventRegistrationRecord = {
 export type EventCampaignSummary = EventCampaign & {
   registeredCount: number;
   registeredGuests: number;
+  /** People who saw the price and did not confirm. */
+  leadCount: number;
   confirmedCount: number;
   pendingCount: number;
   checkedInGuests: number;

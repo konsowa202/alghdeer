@@ -9,7 +9,8 @@ import { Band, Heading, Reveal, useL } from "./kit";
 function formatShortDate(iso: string, ar: boolean): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat(ar ? "ar-SA" : "en-US", {
+  return new Intl.DateTimeFormat(ar ? "ar-SA-u-ca-gregory" : "en-US", {
+    timeZone: "Asia/Riyadh",
     weekday: "short",
     month: "long",
     day: "numeric",
