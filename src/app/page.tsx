@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import V2Landing from "@/components/v2/V2Landing";
-import type { FeaturedEvent } from "@/components/v2/PartyFeature";
+import type { FeaturedEvent } from "@/components/v2/EventAd";
 import { listPublicLandingEvents } from "@/lib/events-store";
 
 // Rendered ahead and refreshed every minute, so the event is in the page itself and nothing jumps on load.
@@ -8,7 +8,7 @@ export const revalidate = 60;
 
 const landingEvents = unstable_cache(listPublicLandingEvents, ["home-landing-events"], { revalidate: 60 });
 
-/** The nearest landing event that has an ad; it leaves the top of the page the morning after. */
+/** The nearest landing event that has an ad; the ad disappears the morning after. */
 async function featuredEvent(): Promise<FeaturedEvent | undefined> {
   try {
     const event = (await landingEvents()).find(

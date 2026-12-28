@@ -9,7 +9,7 @@ import { EASE, scrollToBookCard, useL, Video } from "./kit";
 
 export const WA = "https://wa.me/966594322226";
 
-export function Nav() {
+export function Nav({ ad }: { ad?: React.ReactNode }) {
   const { ar, L, lang, setLang } = useL();
   const { scrollY } = useScroll();
   const [solid, setSolid] = useState(false);
@@ -57,6 +57,7 @@ export function Nav() {
           <a href="#book-card" onClick={scrollToBookCard} className="v2-btn v2-btn-ink h-10 px-5 text-sm">{L("احجز", "Book")}</a>
         </div>
       </div>
+      {ad}
     </motion.header>
   );
 }

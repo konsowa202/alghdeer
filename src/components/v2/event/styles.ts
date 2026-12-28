@@ -16,7 +16,7 @@ export const EVENT_CSS = `
 .ev-facts svg{color:var(--gold);flex-shrink:0}
 
 /* ads with booking beside them */
-.ev-posters,.ev-party{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(#050818,#0b1138 55%,#16206a 130%);color:#fff}
+.ev-posters{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(#050818,#0b1138 55%,#16206a 130%);color:#fff}
 .ev-posters{padding-block:88px 3rem}
 .ev-balloons{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
 .ev-balloons svg{position:absolute;margin-inline-start:-1rem;opacity:.85;animation:ev-float 9s ease-in-out infinite}
@@ -24,30 +24,6 @@ export const EVENT_CSS = `
 @media(max-width:767px){.ev-balloons svg{opacity:.35}}
 @media(prefers-reduced-motion:reduce){.ev-balloons svg{animation:none}}
 
-/* home page: the event first, in the ad's colours */
-.ev-party{padding-block:80px 2.5rem}
-.ev-party-grid{display:grid;gap:1.5rem;justify-items:center}
-.v2 .ev-party-poster{display:block;width:min(100%,calc((100svh - 190px)*.5625));cursor:pointer}
-.ev-party-text{width:100%}
-.ev-party-title{font-family:var(--sans);font-weight:900;color:#fff;margin:0;font-size:clamp(2.2rem,5.4vw,4.8rem);line-height:1.25}
-.ev-party-title span{display:block;font-size:2.1em;line-height:1;background:linear-gradient(#dbe6ff,#4d80f5);-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:lining-nums}
-.ev-party-sub{margin:1.25rem 0 0;font-size:1.2rem;line-height:1.7;color:#dbe5ff;max-width:32rem}
-.ev-party .ev-facts{margin-top:1.25rem!important;gap:.7rem}
-.ev-party .ev-facts li{color:#fff}
-.ev-party .ev-facts svg{color:#8fb0ff}
-.ev-party-cta{margin-top:1.75rem;height:3.75rem;padding-inline:2.5rem;font-size:1.15rem;background:#3f74f0;color:#fff;box-shadow:0 14px 34px rgba(63,116,240,.4)}
-.ev-party-cta:hover{background:#2f5fd8}
-@media(max-width:767px){
-  /* the ad already says all of it: the button comes right under it */
-  .ev-party-title,.ev-party-sub{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .ev-party-text{display:flex;flex-direction:column}
-  .ev-party-cta{order:-1;margin:0;width:100%}
-}
-@media(min-width:768px){
-  .ev-party{padding-block:116px 4rem}
-  .ev-party-grid{grid-template-columns:auto 1fr;align-items:center;gap:clamp(2rem,6vw,6rem)}
-  .v2 .ev-party-poster{width:min(38vw,calc((100svh - 170px)*.5625),430px)}
-}
 .ev-posters-grid{display:grid;gap:2.25rem}
 .ev-posters-row{display:flex;gap:.9rem;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-1.25rem;padding-inline:1.25rem;scroll-padding-inline:1.25rem;scrollbar-width:none}
 .ev-posters-row::-webkit-scrollbar{display:none}
