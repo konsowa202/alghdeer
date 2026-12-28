@@ -22,7 +22,7 @@ const PREVIEW_WIDTH = 1280;
 /** Dragging updates state on every move; memo keeps that from re-rendering every section. */
 const SectionPreview = React.memo(EventSectionView);
 const BOOKING_PLACEHOLDER = (
-  <div className="v2-paper mt-7 rounded-2xl px-8 py-16 text-center"><span className="v2-title-sm">فورم الحجز</span></div>
+  <div className="ev-book grid place-items-center rounded-2xl bg-white px-8 py-16 text-center"><span className="v2-title-sm">فورم الحجز</span></div>
 );
 const INPUT = "w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm text-white placeholder:text-white/30 focus:border-[#cba135] focus:outline-none";
 const uid = () => Math.random().toString(36).slice(2, 9);

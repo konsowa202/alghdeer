@@ -72,12 +72,12 @@ export default function EventSectionView({ section: s, info, index, booking }: {
         return (
           <section id="top" className="v2-night ev-posters">
             <div className="v2-wrap ev-posters-grid">
-              <Posters media={s.media} />
-              <div className="ev-posters-side">
+              <div className="ev-posters-head">
                 <h1 className="ev-hero-title">{name}</h1>
                 {facts}
-                {booking}
               </div>
+              <Posters media={s.media} />
+              {booking}
             </div>
           </section>
         );

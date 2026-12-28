@@ -34,7 +34,7 @@ export default function EventLandingView({ event }: { event: PublicEventCampaign
   return (
     <MotionConfig reducedMotion="user">
       <style dangerouslySetInnerHTML={{ __html: V2_CSS + EVENT_CSS }} />
-      <div className="v2" dir={ar ? "rtl" : "ltr"} lang={lang}>
+      <div className={`v2 ${withPosters ? "ev-blue" : ""}`} dir={ar ? "rtl" : "ltr"} lang={lang}>
         <header className="v2-nav v2-nav-solid">
           <div className="v2-wrap flex h-16 items-center justify-between gap-4 sm:h-[76px]">
             <Link href="/" className="shrink-0" aria-label="ALGHDEER camp">
@@ -56,7 +56,7 @@ export default function EventLandingView({ event }: { event: PublicEventCampaign
               section={s}
               info={event}
               index={i}
-              booking={s.layout === "posters" ? <div id="book" ref={book} className="ev-book mt-7"><RegisterCard event={event} /></div> : undefined}
+              booking={s.layout === "posters" ? <div id="book" ref={book} className="ev-book"><RegisterCard event={event} /></div> : undefined}
             />
           ))}
           {withPosters ? null : <section className="v2-paper ev-sec">

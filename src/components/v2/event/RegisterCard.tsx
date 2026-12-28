@@ -422,7 +422,7 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
               </div>
             ) : (
               /* V2 DESERT PAPER REGISTRATION FORM CARD */
-              <div className="relative overflow-hidden rounded-[26px] border-[1.5px] border-[rgba(140,106,28,0.32)] bg-[#FBF5E6]/95 shadow-[0_24px_60px_rgba(40,25,10,0.14)]">
+              <div className="ev-card relative overflow-hidden rounded-[26px] border-[1.5px] border-[rgba(140,106,28,0.32)] bg-[#FBF5E6]/95 shadow-[0_24px_60px_rgba(40,25,10,0.14)]">
                 <Band className="w-full" />
 
                 <div className="p-6 sm:p-9 md:p-11">

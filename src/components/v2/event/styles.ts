@@ -24,20 +24,61 @@ export const EVENT_CSS = `
 .ev-poster img{display:block;width:100%;height:auto}
 .ev-poster:focus-visible{outline:3px solid #6f9bff;outline-offset:3px}
 .ev-posters-row.is-one{justify-content:center}
-.ev-posters .ev-hero-title{font-size:clamp(2.2rem,3.6vw,3.3rem)}
-.ev-posters .ev-facts{margin-top:1rem!important;gap:.6rem}
+.ev-posters .ev-hero-title{font-size:clamp(2.2rem,3.6vw,3.1rem)}
+.ev-posters .ev-facts{margin-top:.9rem!important;gap:.6rem}
 .ev-posters .ev-facts svg{color:#8fb0ff}
-/* the card is light even though the section is dark */
-.ev-posters .ev-book{color:var(--ink)}
-.ev-posters .ev-book :is(.v2-title-sm,.v2-body){color:var(--ink)}
-.ev-posters .ev-book .v2-small{color:var(--ink-soft)}
-@media(min-width:768px){.ev-posters-row{margin:0;padding:0;overflow:visible}.ev-poster{flex:1 1 0;width:auto;min-width:0;max-width:420px}}
-@media(min-width:1024px){
-  .ev-posters{padding-top:108px}
-  .ev-posters-grid{grid-template-columns:1.4fr 1fr;gap:2.5rem;align-items:start}
+/* phones open on the ad itself; wider screens put the title above both columns */
+@media(max-width:767px){.ev-posters-head{order:1}.ev-posters-grid>.ev-book{order:2}}
+@media(min-width:768px){
+  .ev-posters{padding-top:104px}
+  .ev-posters-grid{gap:1.5rem}
+  .ev-posters-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem 2rem}
+  .ev-posters .ev-facts{display:flex;flex-wrap:wrap;gap:.5rem 2rem;margin:0!important}
+  .ev-posters-row{gap:1.5rem;margin:0;padding:0;overflow:visible}
+  .ev-poster{flex:1 1 0;width:auto;min-width:0}
+  .is-one .ev-poster{max-width:420px}
+}
+@media(min-width:1200px){
+  /* ads and form share one top and one bottom edge */
+  .ev-posters-grid{grid-template-columns:1.62fr 1fr}
+  .ev-posters-grid:has(.is-one){grid-template-columns:22rem 1fr}
+  .ev-posters-head{grid-column:1/-1}
+  .ev-posters-row{align-items:flex-start}
+  .ev-posters-grid>.ev-book,.ev-posters .ev-book>div{display:grid}
+  .ev-posters .ev-card{display:grid}
+  .ev-posters .ev-card>div:not(.v2-band){display:flex;flex-direction:column;padding:2rem}
+  .ev-posters .ev-steps li{flex-direction:column;align-items:flex-start;gap:.4rem;font-size:.9rem}
+  .ev-posters .ev-type{padding:.85rem 1rem}.ev-posters .ev-type-name{font-size:1.3rem;white-space:nowrap}
+  .ev-posters .ev-form{flex:1;display:flex;flex-direction:column}
+  .ev-posters .ev-form .ev-actions{margin-top:auto;padding-top:1.5rem}
+  .ev-posters .ev-form .ev-actions>:first-child{flex:1}
   /* the issued ticket needs the full width, and by then the ads have done their job */
   .ev-posters-grid:has(.ev-ticket){grid-template-columns:minmax(0,60rem);justify-content:center}
 }
+/* the booking card, bar, header and footer take the ads' colours */
+.ev-posters .ev-book:not(:has(.ev-ticket)),.ev-blue .ev-bar{--ink:#0b1236;--ink-soft:#4b557c;--ember:#2f5fd8;--paper-hi:#fff;--line:rgba(47,95,216,.26);color:var(--ink)}
+.ev-posters .ev-book :is(.v2-title-sm,.v2-body,.v2-btn-ghost){color:var(--ink)}
+.ev-posters .ev-book .v2-small{color:var(--ink-soft)}
+.ev-posters .ev-card .v2-btn-ghost{background:#fff;border-color:var(--line)}
+.ev-posters .ev-card{background:#fff;border:0;box-shadow:none;border-radius:18px}
+.ev-posters .ev-card .v2-band{display:none}
+.ev-posters .ev-form :is(input,select,textarea){background-color:#f3f6ff;border-color:var(--line);color:var(--ink)}
+.ev-posters .ev-form :is(input,select,textarea):focus{background-color:#fff;border-color:var(--ember)}
+.ev-posters .ev-form label,.ev-posters .ev-form label>span:last-child{color:var(--ink)}
+.ev-posters .ev-form label svg{color:var(--ember)}
+.ev-posters :is(.ev-steps li:not(.is-on,.is-done),.ev-step-n,.ev-type,.ev-review,.ev-review>div){border-color:var(--line)}
+.ev-posters :is(.ev-steps .is-on .ev-step-n,.ev-steps .is-done .ev-step-n,.ev-type.is-on,.ev-type:hover){border-color:var(--ember)}
+.ev-posters .ev-type{background:#f3f6ff}.ev-posters .ev-type.is-on{background:#fff}
+.ev-posters .ev-type:focus-within{outline-color:rgba(47,95,216,.35)}
+:is(.ev-posters .ev-book,.ev-blue .ev-bar) .v2-btn-ember{box-shadow:0 10px 24px rgba(47,95,216,.28)}
+:is(.ev-posters .ev-book,.ev-blue .ev-bar) .v2-btn-ember:hover{background:#244cb4}
+.ev-blue{background:#070b22}
+.ev-blue .v2-nav,.ev-blue .ev-bar{background:rgba(7,11,34,.97);border-color:rgba(150,180,255,.18);box-shadow:none}
+.ev-blue .v2-nav img{filter:invert(1)}
+.ev-blue .v2-nav .v2-btn-ghost{color:#fff;background:none;border-color:rgba(150,180,255,.4)}
+.ev-blue .v2-nav .v2-btn-ink{color:#0b1236;background:#fff}
+.ev-blue .ev-foot{background:#070b22;border-color:rgba(150,180,255,.18)}
+.ev-blue .ev-foot :is(div,a){color:#dbe5ff}
 .ev-posters-grid:has(.ev-ticket) .ev-posters-row{display:none}
 .ev-lightbox{border:0;padding:0;background:none;max-width:none;max-height:none;margin:auto;overflow:visible}
 .ev-lightbox::backdrop{background:rgba(3,5,16,.9)}

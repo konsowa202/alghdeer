@@ -28,7 +28,7 @@ export default function Posters({ media }: { media: string[] }) {
               dialog.current?.showModal();
             }}
           >
-            <Image src={mediaSrc(key).thumb} alt={alt(key)} width={900} height={1600} quality={85} priority={i < 2} sizes="(min-width:1024px) 360px, (min-width:768px) 45vw, 80vw" />
+            <Image src={mediaSrc(key).thumb} alt={alt(key)} width={900} height={1600} quality={85} priority={i < 2} sizes="(min-width:1200px) 380px, (min-width:768px) 50vw, 80vw" />
           </button>
         ))}
       </div>
