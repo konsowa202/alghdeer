@@ -4,13 +4,14 @@ import React from "react";
 import Link from "next/link";
 import { useL } from "./kit";
 
-/** Footer links to the two policy pages. */
+/** Footer links to the policy pages. */
 export function PolicyLinks() {
   const { L } = useL();
   return (
     <>
       <Link href="/terms" className="v2-small hover:underline">{L("الشروط والأحكام", "Terms and conditions")}</Link>
-      <Link href="/cancellation" className="v2-small hover:underline">{L("سياسة الإلغاء", "Cancellation policy")}</Link>
+      <Link href="/cancellation" className="v2-small hover:underline">{L("الإلغاء والاسترداد", "Cancellation and refunds")}</Link>
+      <Link href="/privacy" className="v2-small hover:underline">{L("الخصوصية", "Privacy")}</Link>
     </>
   );
 }
@@ -24,7 +25,7 @@ export function PolicyNote({ className = "" }: { className?: string }) {
       {L("بإرسال الطلب أنت موافق على ", "By sending the request you agree to the ")}
       <a href="/terms" target="_blank" className={a}>{L("الشروط والأحكام", "terms and conditions")}</a>
       {L(" و", " and the ")}
-      <a href="/cancellation" target="_blank" className={a}>{L("سياسة الإلغاء", "cancellation policy")}</a>.
+      <a href="/cancellation" target="_blank" className={a}>{L("سياسة الإلغاء والاسترداد", "cancellation and refund policy")}</a>.
     </p>
   );
 }

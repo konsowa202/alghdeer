@@ -2,7 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
-import { Instagram, MapPin, MessageCircle, Phone } from "lucide-react";
+import { Mail, Instagram, MapPin, MessageCircle, Phone } from "lucide-react";
 import ClientsMarquee from "@/components/ClientsMarquee";
 import ContactBookingForm from "@/components/ContactBookingForm";
 import TikTokIcon from "@/components/icons/TikTokIcon";
@@ -75,6 +75,11 @@ export function Foot() {
             <li>
               <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => trackContactClick("whatsapp")} className="v2-foot-link">
                 <MessageCircle size={16} /> {L("واتساب", "WhatsApp")}
+              </a>
+            </li>
+            <li>
+              <a href="mailto:alghdeercamp@gmail.com" className="v2-foot-link">
+                <Mail size={16} /> <span dir="ltr">alghdeercamp@gmail.com</span>
               </a>
             </li>
           </ul>
