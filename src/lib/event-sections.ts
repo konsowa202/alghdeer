@@ -71,16 +71,10 @@ export const EVENT_MEDIA: EventMedia[] = [
 /** Finished ads, shown whole. Files live in /public/events. */
 export const EVENT_POSTERS: (EventMedia & { altAr: string; altEn: string })[] = [
   {
-    key: "e:nye-2027-program",
-    label: "إعلان برنامج ليلة راس السنة",
-    altAr: "برنامج ليلة راس السنة 2027: 8:30 استقبال الضيوف وبداية الدي جي، 9:30 عروض فنية، 10:00 العشا، 11:00 رقص وطرب وفعاليات متنوعة، 11:30 توزيع البالونات والعد التنازلي على الشاشة، 12:00 تطيير البالونات وعروض راس السنة، 1:00 العرض الأمريكي. طول الليلة: دربوكة، فوتو بوث، مشروبات، سناكات، وجبات برجر.",
-    altEn: "New Year's Eve 2027 program: 8:30 welcome and DJ, 9:30 live shows, 10:00 dinner, 11:00 dancing and activities, 11:30 balloons and on-screen countdown, 12:00 balloon release and New Year shows, 1:00 the American show. All night: darbuka, photo booth, drinks, snacks and burgers.",
-  },
-  {
-    key: "e:nye-2027-tickets",
-    label: "إعلان تذاكر ليلة راس السنة",
-    altAr: "تذاكر ليلة راس السنة 2027: سيدات 150 ريال للشخص، شباب 249 ريال للشخص، كبلز 300 ريال لشخصين، مجموعة 600 ريال لخمسة أشخاص. الخميس 31 ديسمبر، البداية 8:30 المسا، مخيم الغدير، جدة.",
-    altEn: "New Year's Eve 2027 tickets: women SAR 150, men SAR 249, couples SAR 300 for two, groups SAR 600 for five. Thursday 31 December, 8:30 PM, ALGHDEER Camp, Jeddah.",
+    key: "e:nye-2027",
+    label: "إعلان ليلة راس السنة 2027",
+    altAr: "ليلة راس السنة 2027 في مخيم الغدير، جدة. الخميس 31 ديسمبر، ليلة وحدة بس. الكل يلبس أبيض. دي جي، دربوكة، عروض فنية، رقص وطرب، العشا، وجبات برجر، سناكات، مشروبات، فوتو بوث، العد التنازلي، عروض راس السنة وتطيير البالونات.",
+    altEn: "New Year's Eve 2027 at ALGHDEER Camp, Jeddah. Thursday 31 December, one night only. Everyone wears white. DJ, darbuka, live shows, dancing, dinner, burgers, snacks, drinks, photo booth, countdown, New Year shows and a balloon release.",
   },
 ];
 
@@ -138,7 +132,7 @@ export const EVENT_BLOCKS: EventBlock[] = [
     section: {
       layout: "posters",
       titleAr: "", titleEn: "", textAr: "", textEn: "",
-      media: ["e:nye-2027-program", "e:nye-2027-tickets"],
+      media: ["e:nye-2027"],
     },
   },
   {
@@ -370,6 +364,11 @@ export type EventTicketType = {
   price: number;
 };
 
+/** One line of a booking: how many tickets of a type. */
+export type EventTicketLine = EventTicketType & { count: number };
+
+export const MAX_TICKETS_PER_TYPE = 20;
+
 export function sanitizeTicketTypes(input: unknown): EventTicketType[] {
   if (!Array.isArray(input)) return [];
   const seen = new Set<string>();
@@ -392,7 +391,7 @@ export function sanitizeTicketTypes(input: unknown): EventTicketType[] {
   });
 }
 
-/** Ready-made 31 December event: the two ads with booking right beside them. */
+/** Ready-made 31 December event: the ad with booking right beside it. */
 export const DEC31_TEMPLATE = {
   slug: "dec-31-night",
   titleAr: "ليلة راس السنة 2027",

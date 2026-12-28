@@ -1,7 +1,14 @@
 import { randomUUID } from "crypto";
 import type { BookingCheckInEntry, BookingStatus } from "./bookings-types";
 import { isBookingStatus } from "./bookings-types";
-import { sanitizeSections, sanitizeTicketTypes, type EventSection, type EventTicketType } from "./event-sections";
+import {
+  MAX_TICKETS_PER_TYPE,
+  sanitizeSections,
+  sanitizeTicketTypes,
+  type EventSection,
+  type EventTicketLine,
+  type EventTicketType,
+} from "./event-sections";
 import {
   cloneDefaultFields,
   slugifyEvent,
@@ -47,7 +54,7 @@ type StoredRegEntry = {
   answers?: Record<string, string>;
   unitPrice?: number;
   totalPrice?: number;
-  ticketTypeId?: string;
+  tickets?: { id: string; count: number }[];
   ticketLabel?: string;
   priceStage?: "quoted" | "accepted";
   /** Lets only the visitor who received the price confirm or change it. */
@@ -739,15 +746,30 @@ async function capacityError(event: EventCampaign, guests: number): Promise<stri
 const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 
 export type CreateEventRegResult =
-  | { ok: true; registration: EventRegistrationRecord; event: EventCampaign; quoteToken?: string }
+  | { ok: true; registration: EventRegistrationRecord; event: EventCampaign; quoteToken?: string; lines?: EventTicketLine[] }
   | { ok: false; error: string; statusCode: number };
+
+/** Turns the requested counts into priced lines; null when a type or count is not valid. */
+function ticketLines(types: EventTicketType[], input: unknown): EventTicketLine[] | null {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return [];
+  const counts = input as Record<string, unknown>;
+  if (Object.keys(counts).some((id) => !types.some((t) => t.id === id))) return null;
+  const lines: EventTicketLine[] = [];
+  for (const t of types) {
+    const count = Object.prototype.hasOwnProperty.call(counts, t.id) ? counts[t.id] : 0;
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 0 || count > MAX_TICKETS_PER_TYPE) return null;
+    if (count > 0) lines.push({ ...t, count });
+  }
+  return lines;
+}
 
 export async function createEventRegistration(
   slug: string,
   payload: {
     answers: Record<string, unknown>;
     groupSize?: number;
-    ticketTypeId?: string;
+    /** Ticket type id to number of tickets. */
+    tickets?: unknown;
     /** Set when the visitor goes back from the price and changes something. */
     quoteId?: string;
     quoteToken?: string;
@@ -784,13 +806,15 @@ export async function createEventRegistration(
     if (val) answers[field.id] = val;
   }
 
-  const ticketType = event.ticketTypes.find((t) => t.id === payload.ticketTypeId);
-  if (event.ticketTypes.length > 0 && !ticketType) {
-    return { ok: false, error: "يرجى اختيار نوع التذكرة.", statusCode: 400 };
+  const tiered = event.ticketTypes.length > 0;
+  const lines = tiered ? ticketLines(event.ticketTypes, payload.tickets) : [];
+  if (!lines || (tiered && lines.length === 0)) {
+    return { ok: false, error: "يرجى اختيار تذكرة واحدة على الأقل.", statusCode: 400 };
   }
+  const ticketLabel = lines.map((l) => (l.count > 1 || lines.length > 1 ? `${l.labelAr} × ${l.count}` : l.labelAr)).join("، ");
 
-  const groupSize = ticketType
-    ? ticketType.guests
+  const groupSize = tiered
+    ? lines.reduce((sum, l) => sum + l.guests * l.count, 0)
     : event.mode === "individual"
       ? 1
       : Math.max(
@@ -809,30 +833,30 @@ export async function createEventRegistration(
   const summaryParts = enabledFields
     .filter((f) => f.id !== "full_name" && f.id !== "phone" && f.id !== "email" && answers[f.id])
     .map((f) => `${f.labelAr}: ${answers[f.id]}`);
-  const unitPrice = ticketType ? undefined : event.showPrice ? event.pricePerPerson : undefined;
-  const totalPrice = ticketType
-    ? ticketType.price
+  const unitPrice = tiered ? undefined : event.showPrice ? event.pricePerPerson : undefined;
+  const totalPrice = tiered
+    ? Math.round(lines.reduce((sum, l) => sum + l.price * l.count, 0) * 100) / 100
     : event.showPrice && event.pricePerPerson > 0
       ? Math.round(event.pricePerPerson * groupSize * 100) / 100
       : event.showPrice
         ? 0
         : undefined;
-  const priceSummary = ticketType
-    ? `السعر: ${ticketType.price} ر.س`
+  const priceSummary = tiered
+    ? `السعر: ${totalPrice} ر.س`
     : event.showPrice
       ? event.pricePerPerson > 0
         ? `السعر: ${event.pricePerPerson} ر.س × ${groupSize} = ${totalPrice} ر.س`
         : "السعر: مجاني"
       : "";
-  const modeNote = ticketType
-    ? `تذكرة ${ticketType.labelAr} (${groupSize})`
+  const modeNote = tiered
+    ? `التذاكر: ${ticketLabel} (عدد الأشخاص: ${groupSize})`
     : event.mode === "individual" ? "تسجيل فردي (1 شخص)" : `تسجيل جماعي (${groupSize} أشخاص)`;
   const notes = [modeNote, priceSummary, ...summaryParts].filter(Boolean).join(" | ").slice(0, 3900);
 
   // With ticket categories the details are saved first, then the visitor sees the price and confirms.
-  const initialStatus: BookingStatus = event.autoConfirm && !ticketType ? "confirmed" : "pending";
+  const initialStatus: BookingStatus = event.autoConfirm && !tiered ? "confirmed" : "pending";
   const createdAt = new Date().toISOString();
-  const quoteToken = ticketType ? randomUUID() : undefined;
+  const quoteToken = tiered ? randomUUID() : undefined;
   const history = [
     {
       type: "event_reg" as const,
@@ -842,10 +866,10 @@ export async function createEventRegistration(
       answers,
       ...(unitPrice !== undefined ? { unitPrice } : {}),
       ...(totalPrice !== undefined ? { totalPrice } : {}),
-      ...(ticketType
+      ...(tiered
         ? {
-            ticketTypeId: ticketType.id,
-            ticketLabel: ticketType.labelAr,
+            tickets: lines.map(({ id, count }) => ({ id, count })),
+            ticketLabel,
             priceStage: "quoted" as const,
             quoteToken,
           }
@@ -854,7 +878,7 @@ export async function createEventRegistration(
     { status: initialStatus, at: createdAt },
   ];
 
-  if (ticketType && payload.quoteId && payload.quoteToken) {
+  if (tiered && payload.quoteId && payload.quoteToken) {
     const current = await findQuote(event.slug, payload.quoteId, payload.quoteToken);
     if (current?.meta.priceStage === "quoted" && current.row.status === "pending") {
       const res = await dbRequest(
@@ -869,7 +893,7 @@ export async function createEventRegistration(
       );
       const rows = (await res.json()) as DatabaseRow[];
       const reg = rows[0] ? parseRegistrationRow(rows[0]) : null;
-      if (reg) return { ok: true, registration: reg, event, quoteToken };
+      if (reg) return { ok: true, registration: reg, event, quoteToken, lines };
     }
   }
 
@@ -900,7 +924,7 @@ export async function createEventRegistration(
       const inserted = (await res.json()) as DatabaseRow[];
       const reg = inserted[0] ? parseRegistrationRow(inserted[0]) : null;
       if (!reg) throw new Error("Failed to parse inserted registration");
-      return { ok: true, registration: reg, event, quoteToken };
+      return { ok: true, registration: reg, event, quoteToken, lines };
     } catch (error) {
       if (attempt < 4 && error instanceof Error && error.message.includes("(409)")) continue;
       throw error;

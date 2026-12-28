@@ -55,3 +55,11 @@ export function isoToRiyadhLocal(iso: string | null | undefined): string {
 }
 
 export { MONTHS };
+
+const eventFormat = (options: Intl.DateTimeFormatOptions) => (iso: string, ar: boolean) =>
+  new Intl.DateTimeFormat(ar ? "ar-SA-u-ca-gregory" : "en-US", { timeZone: "Asia/Riyadh", ...options }).format(new Date(iso));
+
+/** "Thursday, December 31" in Riyadh time. */
+export const formatEventDay = eventFormat({ weekday: "long", day: "numeric", month: "long" });
+/** "8:30 PM" in Riyadh time. */
+export const formatEventTime = eventFormat({ hour: "numeric", minute: "2-digit" });

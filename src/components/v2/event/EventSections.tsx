@@ -8,7 +8,9 @@ import { mediaSrc } from "@/lib/event-sections";
 import { trackContactClick } from "@/lib/analytics";
 import { Photo, Reveal, useL, Video } from "../kit";
 import { WA } from "../Top";
+import { formatEventDay, formatEventTime } from "@/lib/format-date";
 import Posters from "./Posters";
+import Balloons from "./Balloons";
 
 /** What a section needs to know about its event (the builder passes unsaved values). */
 export type EventInfo = {
@@ -55,11 +57,8 @@ export default function EventSectionView({ section: s, info, index, booking }: {
   switch (s.layout) {
     case "posters":
     case "hero": {
-      const d = new Date(info.eventDate);
-      const zone = { timeZone: "Asia/Riyadh" } as const;
-      const loc = ar ? "ar-SA-u-ca-gregory" : "en-US";
-      const day = new Intl.DateTimeFormat(loc, { ...zone, weekday: "long", day: "numeric", month: "long" }).format(d);
-      const time = new Intl.DateTimeFormat(loc, { ...zone, hour: "numeric", minute: "2-digit" }).format(d);
+      const day = formatEventDay(info.eventDate, ar);
+      const time = formatEventTime(info.eventDate, ar);
       const name = title || pick(info.titleAr, info.titleEn);
       const sub = text || pick(info.subtitleAr, info.subtitleEn);
       const facts = (
@@ -71,7 +70,8 @@ export default function EventSectionView({ section: s, info, index, booking }: {
       if (s.layout === "posters") {
         return (
           <section id="top" className="v2-night ev-posters">
-            <div className="v2-wrap ev-posters-grid">
+            <Balloons />
+            <div className={`v2-wrap ev-posters-grid ${s.media.length === 1 ? "is-single" : ""}`}>
               <div className="ev-posters-head">
                 <h1 className="ev-hero-title">{name}</h1>
                 {facts}

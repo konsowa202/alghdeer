@@ -1138,7 +1138,7 @@ export default function EventsCampaignPanel() {
                                 <StatusBadge status={reg.status} />
                                 <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-white/70">
                                   {reg.ticketLabel
-                                    ? `${reg.ticketLabel} • ${reg.groupSize}`
+                                    ? `${reg.ticketLabel} • العدد ${reg.groupSize}`
                                     : reg.mode === "individual"
                                     ? "فردي • 1 شخص"
                                     : `جماعي • ${reg.groupSize} أشخاص`}

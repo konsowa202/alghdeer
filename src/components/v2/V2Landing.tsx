@@ -7,13 +7,14 @@ import { Hero, Manifesto, Nav, Ticker } from "./Top";
 import Cinema from "./Cinema";
 import Finale from "./Finale";
 import UpcomingEvents from "./UpcomingEvents";
+import PartyFeature, { type FeaturedEvent } from "./PartyFeature";
 import Evening from "./Evening";
 import { MapExplorer, NumbersBand } from "./Camp";
 import { Occasions } from "./Life";
 import { Booking, Clients, Foot } from "./Bottom";
 import { V2_CSS } from "./styles";
 
-export default function V2Landing() {
+export default function V2Landing({ featured }: { featured?: FeaturedEvent }) {
   const { lang } = useLanguage();
   return (
     <MotionConfig reducedMotion="user">
@@ -21,10 +22,11 @@ export default function V2Landing() {
       <div className="v2" dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
         <Nav />
         <main>
+          {featured ? <PartyFeature event={featured} /> : null}
           <Hero />
           <Clients />
           <Finale />
-          <UpcomingEvents />
+          <UpcomingEvents except={featured?.slug} />
           <Manifesto />
           <Ticker />
           <Evening />

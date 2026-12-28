@@ -22,6 +22,8 @@ export async function POST(req: Request, context: RouteContext) {
   let body: {
     answers?: Record<string, unknown>;
     groupSize?: number;
+    tickets?: unknown;
+    /** Sent by pages opened before several tickets could be booked together. */
     ticketTypeId?: string;
     quoteId?: string;
     quoteToken?: string;
@@ -44,7 +46,7 @@ export async function POST(req: Request, context: RouteContext) {
     const result = await createEventRegistration(slug, {
       answers: body.answers ?? {},
       groupSize: body.groupSize,
-      ...(typeof body.ticketTypeId === "string" ? { ticketTypeId: body.ticketTypeId } : {}),
+      tickets: body.tickets ?? (typeof body.ticketTypeId === "string" ? { [body.ticketTypeId]: 1 } : undefined),
       ...(typeof body.quoteId === "string" ? { quoteId: body.quoteId } : {}),
       ...(typeof body.quoteToken === "string" ? { quoteToken: body.quoteToken } : {}),
     });
@@ -62,6 +64,7 @@ export async function POST(req: Request, context: RouteContext) {
             token: result.quoteToken,
             guests: registration.groupSize,
             price: registration.totalPrice ?? 0,
+            lines: result.lines ?? [],
           },
         },
         { status: 201 }

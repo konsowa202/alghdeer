@@ -24,7 +24,7 @@ function formatShortDate(iso: string, ar: boolean): string {
  * Renders ONLY when at least one campaign has `showOnLanding === true`.
  * When none are enabled, returns `null` so the entire section stays hidden.
  */
-export default function UpcomingEvents() {
+export default function UpcomingEvents({ except }: { except?: string }) {
   const { ar, L, n } = useL();
   const [events, setEvents] = useState<PublicEventCampaign[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -35,7 +35,7 @@ export default function UpcomingEvents() {
       .then((res) => (res.ok ? res.json() : { events: [] }))
       .then((data: { events?: PublicEventCampaign[] }) => {
         if (!alive) return;
-        setEvents(Array.isArray(data.events) ? data.events : []);
+        setEvents((Array.isArray(data.events) ? data.events : []).filter((e) => e.slug !== except));
         setLoaded(true);
       })
       .catch(() => {
@@ -47,7 +47,7 @@ export default function UpcomingEvents() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [except]);
 
   if (!loaded || events.length === 0) {
     return null;

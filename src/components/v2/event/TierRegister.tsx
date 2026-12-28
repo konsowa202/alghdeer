@@ -1,14 +1,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Ticket } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Minus, Plus, Ticket } from "lucide-react";
+import { MAX_TICKETS_PER_TYPE, type EventTicketLine } from "@/lib/event-sections";
 import type { EventRegistrationRecord, PublicEventCampaign } from "@/lib/events-types";
 import { useL } from "../kit";
 import EventFields from "./EventFields";
 
-type Quote = { id: string; token: string; guests: number; price: number };
+type Quote = { id: string; token: string; guests: number; price: number; lines: EventTicketLine[] };
 
-/** Details, then ticket type, then the price: the price is only fetched once the details are saved. */
+/** Details, then how many tickets of each type, then the price: the price is only fetched once the details are saved. */
 export default function TierRegister({
   event,
   onIssued,
@@ -19,7 +20,7 @@ export default function TierRegister({
   const { ar, L, n } = useL();
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [typeId, setTypeId] = useState("");
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [quote, setQuote] = useState<Quote | null>(null);
   const [website, setWebsite] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,10 +43,17 @@ export default function TierRegister({
     setStep(next);
   };
 
-  const type = event.ticketTypes.find((t) => t.id === typeId);
-  const typeLabel = type ? (ar ? type.labelAr : type.labelEn) : "";
+  const tickets = event.ticketTypes.reduce((sum, t) => sum + (counts[t.id] ?? 0), 0);
+  const guests = event.ticketTypes.reduce((sum, t) => sum + (counts[t.id] ?? 0) * t.guests, 0);
+  const change = (id: string, by: number) => {
+    setError("");
+    setCounts((c) => ({ ...c, [id]: Math.max(0, Math.min(MAX_TICKETS_PER_TYPE, (c[id] ?? 0) + by)) }));
+  };
+  const money = (v: number) => (v > 0 ? L(`${n(v)} ريال`, `SAR ${v}`) : L("مجاني", "Free"));
   const guestsText = (g: number) =>
-    g === 1 ? L("شخص واحد", "1 guest") : g === 2 ? L("شخصان", "2 guests") : L(`${n(g)} أشخاص`, `${g} guests`);
+    g === 1 ? L("شخص واحد", "1 guest") : g === 2 ? L("شخصان", "2 guests") : L(`${n(g)} ${g > 10 ? "شخصًا" : "أشخاص"}`, `${g} guests`);
+  const ticketsText = (c: number) =>
+    c === 1 ? L("تذكرة واحدة", "1 ticket") : c === 2 ? L("تذكرتان", "2 tickets") : L(`${n(c)} ${c > 10 ? "تذكرة" : "تذاكر"}`, `${c} tickets`);
   const Next = ar ? ArrowLeft : ArrowRight;
 
   async function post<T>(path: string, body: unknown): Promise<T | null> {
@@ -72,10 +80,10 @@ export default function TierRegister({
     e.preventDefault();
     if (step === 0) return go(1);
     if (step === 1) {
-      if (!type) return setError(L("اختر نوع التذكرة أولًا.", "Choose a ticket type first."));
+      if (tickets === 0) return setError(L("أضف تذكرة واحدة على الأقل.", "Add at least one ticket."));
       const data = await post<{ quote?: Quote }>("register", {
         answers,
-        ticketTypeId: typeId,
+        tickets: counts,
         website,
         ...(quote ? { quoteId: quote.id, quoteToken: quote.token } : {}),
       });
@@ -93,11 +101,11 @@ export default function TierRegister({
     if (data?.registration) onIssued(data.registration);
   }
 
-  const steps = [L("بياناتك", "Your details"), L("نوع التذكرة", "Ticket type"), L("السعر والتأكيد", "Price & confirm")];
+  const steps = [L("بياناتك", "Your details"), L("التذاكر", "Tickets"), L("السعر والتأكيد", "Price & confirm")];
   const titles = [
     L("سجّل بياناتك", "Your details"),
-    L("اختر نوع التذكرة", "Choose your ticket"),
-    L("راجع وأكّد حجزك", "Review and confirm"),
+    L("اختر تذاكرك", "Choose your tickets"),
+    L("راجع طلبك", "Review your request"),
   ];
   const note = ar ? event.priceNoteAr || event.priceNoteEn : event.priceNoteEn || event.priceNoteAr;
 
@@ -126,19 +134,32 @@ export default function TierRegister({
 
       {step === 1 ? (
         <>
-          <div className="ev-types" role="radiogroup" aria-label={titles[1]}>
-            {event.ticketTypes.map((t) => (
-              <label key={t.id} className={`ev-type ${typeId === t.id ? "is-on" : ""}`}>
-                <input type="radio" name="ticket-type" value={t.id} checked={typeId === t.id} onChange={() => { setTypeId(t.id); setError(""); }} />
-                <span className="ev-type-name">{ar ? t.labelAr : t.labelEn}</span>
-                <span className="v2-small">{guestsText(t.guests)}</span>
-              </label>
-            ))}
-          </div>
+          <ul className="ev-types">
+            {event.ticketTypes.map((t) => {
+              const count = counts[t.id] ?? 0;
+              const label = ar ? t.labelAr : t.labelEn;
+              return (
+                <li key={t.id} className={`ev-type ${count > 0 ? "is-on" : ""}`}>
+                  <span>
+                    <span className="ev-type-name">{label}</span>
+                    <span className="v2-small">{guestsText(t.guests)}</span>
+                  </span>
+                  <span className="ev-count" role="group" aria-label={label}>
+                    <button type="button" onClick={() => change(t.id, -1)} disabled={count === 0} aria-label={L(`إنقاص تذاكر ${label}`, `Fewer ${label} tickets`)}><Minus size={18} strokeWidth={2.5} /></button>
+                    <output aria-live="polite">{n(count)}</output>
+                    <button type="button" onClick={() => change(t.id, 1)} disabled={count >= MAX_TICKETS_PER_TYPE} aria-label={L(`زيادة تذاكر ${label}`, `More ${label} tickets`)}><Plus size={18} strokeWidth={2.5} /></button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="ev-sum" aria-live="polite">
+            {tickets > 0 ? L(`${ticketsText(tickets)}، ${guestsText(guests)}`, `${ticketsText(tickets)}, ${guestsText(guests)}`) : L("ما اخترت تذاكر بعد", "No tickets yet")}
+          </p>
           <p className="v2-small mt-5">
             {L(
-              "عند عرض السعر نحفظ بياناتك ليتابع معك فريق الغدير. لا يُحجز مقعدك إلا بعد تأكيدك.",
-              "When we show the price we save your details so our team can follow up. No seat is booked until you confirm.",
+              "عند عرض السعر نحفظ بياناتك ليتابع معك فريق الغدير. لا يُحجز مقعدك إلا بعد إرسال الطلب.",
+              "When we show the price we save your details so our team can follow up. No seat is booked until you send the request.",
             )}
           </p>
         </>
@@ -148,15 +169,18 @@ export default function TierRegister({
         <>
           <dl className="ev-review">
             <div><dt>{L("الاسم", "Name")}</dt><dd>{answers.full_name || "—"}</dd></div>
-            <div><dt>{L("نوع التذكرة", "Ticket")}</dt><dd>{typeLabel}، {guestsText(quote.guests)}</dd></div>
+            {quote.lines.map((l) => (
+              <div key={l.id}><dt>{ar ? l.labelAr : l.labelEn} × {n(l.count)}</dt><dd>{money(l.price * l.count)}</dd></div>
+            ))}
+            <div><dt>{L("عدد الأشخاص", "Guests")}</dt><dd>{guestsText(quote.guests)}</dd></div>
             <div className="ev-price">
-              <dt>{L("السعر", "Price")}{note ? <small>{note}</small> : null}</dt>
-              <dd>{quote.price > 0 ? L(`${n(quote.price)} ريال`, `SAR ${quote.price}`) : L("مجاني", "Free")}</dd>
+              <dt>{L("الإجمالي", "Total")}{note ? <small>{note}</small> : null}</dt>
+              <dd>{money(quote.price)}</dd>
             </div>
           </dl>
           {!event.autoConfirm ? (
             <p className="v2-small mt-5">
-              {L("تصلك تذكرة مبدئية الآن، ويُفعَّل رمز الدخول بعد تأكيد إدارة المخيم.", "You get a provisional ticket now; the entry code activates once our team confirms it.")}
+              {L("بعد إرسال الطلب نؤكد لك على الواتساب خلال 24 ساعة.", "Once you send the request we confirm on WhatsApp within 24 hours.")}
             </p>
           ) : null}
         </>
@@ -167,12 +191,12 @@ export default function TierRegister({
           {step === 2 ? <Ticket size={18} /> : null}
           {busy
             ? L("لحظة...", "One moment...")
-            : [L("التالي", "Next"), L("اعرض السعر", "Show the price"), L("أكّد الحجز", "Confirm booking")][step]}
+            : [L("التالي", "Next"), L("اعرض السعر", "Show the price"), L("أرسل الطلب", "Send request")][step]}
           {step < 2 && !busy ? <Next size={18} /> : null}
         </button>
         {step > 0 ? (
           <button type="button" disabled={busy} onClick={() => go(step - 1)} className="v2-btn v2-btn-ghost h-13 px-6 py-3.5 text-base">
-            {step === 2 ? L("غيّر نوع التذكرة", "Change ticket") : L("رجوع", "Back")}
+            {step === 2 ? L("غيّر التذاكر", "Change tickets") : L("رجوع", "Back")}
           </button>
         ) : null}
       </div>

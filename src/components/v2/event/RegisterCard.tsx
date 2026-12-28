@@ -26,6 +26,7 @@ import { Band, useL } from "../kit";
 import { WA } from "../Top";
 import EventFields from "./EventFields";
 import TierRegister from "./TierRegister";
+import RequestReceived from "./RequestReceived";
 
 export function formatEventDate(iso: string, ar: boolean): string {
   const d = new Date(iso);
@@ -171,7 +172,15 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
 
   return (
     <div ref={cardRef}>
-            {issuedReg && ticketDetails ? (
+            {issuedReg?.status === "pending" ? (
+              <div className="ev-card relative overflow-hidden rounded-[26px] border-[1.5px] border-[rgba(140,106,28,0.32)] bg-[#FBF5E6]/95 shadow-[0_24px_60px_rgba(40,25,10,0.14)]">
+                <Band className="w-full" />
+                <div className="p-6 sm:p-9 md:p-11">
+                  <RequestReceived reg={issuedReg} title={eventTitle} date={formattedDate} onAgain={() => { setIssuedReg(null); setAnswers({}); }} />
+                </div>
+                <Band className="w-full" />
+              </div>
+            ) : issuedReg && ticketDetails ? (
               <div className="ev-ticket relative overflow-hidden border-2 border-[#1F1812]/25 bg-[#F4EAD2] shadow-[0_30px_70px_rgba(40,25,10,0.2)]">
                 {/* Decorative corner notches */}
                 <span className="pointer-events-none absolute -top-3.5 -start-3.5 h-7 w-7 rounded-full bg-[#241B13]" />
