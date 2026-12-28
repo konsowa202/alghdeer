@@ -213,11 +213,11 @@ export async function listBookings(
   options?: { includeEvents?: boolean; draftsOnly?: boolean }
 ): Promise<BookingRecord[]> {
   const includeEvents = options?.includeEvents !== false;
-  const response = await databaseRequest("?select=*&id=not.like.EVTIMG-*&order=created_at.desc", {}, staffAccessToken);
+  const response = await databaseRequest("?select=*&id=not.like.EVTIMG-*&id=not.like.EVTRCP-*&order=created_at.desc", {}, staffAccessToken);
   const rows = (await response.json()) as DatabaseBooking[];
   return rows
     .filter((row) => {
-      if (row.id.startsWith("EVTCFG-") || row.id.startsWith("PRICECFG-") || row.id.startsWith("EVTIMG-")) return false;
+      if (row.id.startsWith("EVTCFG-") || row.id.startsWith("PRICECFG-") || row.id.startsWith("EVTIMG-") || row.id.startsWith("EVTRCP-")) return false;
       const draft = isDraftArchived(row.history);
       if (options?.draftsOnly) return draft;
       if (draft) return false;
@@ -609,7 +609,14 @@ export async function deleteBooking(id: string, staffAccessToken: string): Promi
     method: "DELETE",
     headers: { Prefer: "return=representation" },
   }, staffAccessToken);
-  return ((await response.json()) as { id: string }[]).length > 0;
+  const deleted = ((await response.json()) as { id: string }[]).length > 0;
+  // A deleted registration takes its transfer receipts with it.
+  if (deleted && /^EVT-[A-Z0-9]{6}$/.test(id)) {
+    await databaseRequest(`?id=like.EVTRCP-${id}-*`, { method: "DELETE" }, staffAccessToken).catch((e) =>
+      console.error("[bookings] receipts of a deleted registration were kept:", e)
+    );
+  }
+  return deleted;
 }
 
 export function isPreferredAtValidForPublic(preferredAtIso: string): boolean {

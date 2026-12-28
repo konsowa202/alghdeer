@@ -1,6 +1,7 @@
 import type { BookingStatus } from "./bookings-types";
 import type { EventSection, EventTicketType } from "./event-sections";
 import type { EventHomeAd } from "./home-ad";
+import type { EventBank } from "./bank-account";
 
 export type EventAttendanceMode = "individual" | "group";
 
@@ -75,6 +76,8 @@ export type EventCampaign = {
   ticketTypes: EventTicketType[];
   /** The home page ad; missing until staff change it. */
   homeAd?: EventHomeAd;
+  /** Shown after a paid registration so the guest can transfer. */
+  bank?: EventBank;
   createdAt: string;
   updatedAt: string;
 };
@@ -111,6 +114,8 @@ export type EventRegistrationRecord = {
   ticketLabel?: string;
   /** Saw the price but has not confirmed yet: holds no seat and gets no ticket. */
   isLead?: boolean;
+  /** Transfer receipts the guest uploaded, oldest first. */
+  receipts?: { id: string; at: string }[];
   whatsappSentAt?: string;
   createdAt: string;
   updatedAt?: string;

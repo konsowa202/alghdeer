@@ -81,8 +81,8 @@ const PAGES: Record<PolicyKind, { ar: string; en: string; introAr: string; intro
     introEn: "This policy explains what we collect when you use this website and why we need it.",
     blocks: [
       {
-        ar: ["البيانات التي نجمعها", ["ما تكتبه في نموذج الحجز: الاسم ورقم الجوال، والبريد الإلكتروني وأي تفاصيل تضيفها.", "تفاصيل حجزك، مثل الفعالية ونوع التذاكر وعددها.", "بيانات عن استخدام الموقع، مثل الصفحات التي زرتها ونوع جهازك."]],
-        en: ["What we collect", ["What you enter in the booking form: your name and mobile number, plus your email and any details you add.", "Your booking details, such as the event and the type and number of tickets.", "Data about how the website is used, such as the pages you visit and your device type."]],
+        ar: ["البيانات التي نجمعها", ["ما تكتبه في نموذج الحجز: الاسم ورقم الجوال، والبريد الإلكتروني وأي تفاصيل تضيفها.", "تفاصيل حجزك، مثل الفعالية ونوع التذاكر وعددها، وإيصال التحويل إذا رفعته.", "بيانات عن استخدام الموقع، مثل الصفحات التي زرتها ونوع جهازك."]],
+        en: ["What we collect", ["What you enter in the booking form: your name and mobile number, plus your email and any details you add.", "Your booking details, such as the event and the type and number of tickets, plus your transfer receipt if you upload one.", "Data about how the website is used, such as the pages you visit and your device type."]],
       },
       {
         ar: ["كيف نستخدمها", ["لمراجعة حجزك وتأكيده وتنظيم دخولك.", "للتواصل معك بخصوص طلبك. إذا بدأت الحجز ولم ترسل الطلب، قد يتواصل معك الفريق لمساعدتك على إكماله.", "لتحسين الموقع وقياس نتائج إعلاناتنا."]],

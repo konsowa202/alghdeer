@@ -8,6 +8,7 @@ import {
   EVENT_BLOCKS, SWITCHABLE_LAYOUTS, isTopLayout, maxMediaFor, mediaFor, mediaSrc, newSection, starterSections,
   type EventSection, type EventSectionGroup, type EventTicketType,
 } from "@/lib/event-sections";
+import { cleanIban, EMPTY_BANK, isSaudiIban, type EventBank } from "@/lib/bank-account";
 import type { EventCampaign } from "@/lib/events-types";
 import EventSectionView from "@/components/v2/event/EventSections";
 import { EVENT_CSS } from "@/components/v2/event/styles";
@@ -78,6 +79,7 @@ export default function EventPageBuilder({
   }));
   const [sections, setSections] = useState<EventSection[]>(() => (campaign.sections.length ? campaign.sections : starterSections()));
   const [tickets, setTickets] = useState<EventTicketType[]>(campaign.ticketTypes);
+  const [bank, setBank] = useState<EventBank>(campaign.bank ?? EMPTY_BANK);
   const [priceNote, setPriceNote] = useState(campaign.priceNoteAr ?? "");
   const [selectedId, setSelectedId] = useState("");
   const [tab, setTab] = useState<Tab>("sections");
@@ -89,7 +91,7 @@ export default function EventPageBuilder({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const state = JSON.stringify([info, sections, tickets, priceNote]);
+  const state = JSON.stringify([info, sections, tickets, priceNote, bank]);
   const [saved, setSaved] = useState(campaign.sections.length ? state : "");
   const dirty = state !== saved;
 
@@ -234,6 +236,11 @@ export default function EventPageBuilder({
       setMessage({ ok: false, text: "اكتب اسم كل نوع تذكرة أو احذفه." });
       return false;
     }
+    if (bank.iban && !isSaudiIban(cleanIban(bank.iban))) {
+      setTab("tickets");
+      setMessage({ ok: false, text: "رقم الآيبان غير صحيح. راجعه قبل الحفظ." });
+      return false;
+    }
     setSaving(true);
     setMessage(null);
     try {
@@ -241,7 +248,7 @@ export default function EventPageBuilder({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ ...info, sections: next, ticketTypes: tickets, priceNoteAr: priceNote }),
+        body: JSON.stringify({ ...info, sections: next, ticketTypes: tickets, priceNoteAr: priceNote, bank }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
@@ -494,8 +501,8 @@ export default function EventPageBuilder({
               <div className="space-y-4">
                 <p className="text-xs leading-6 text-white/60">
                   {campaign.showPrice
-                    ? "الأسعار ظاهرة للزائر من أول الصفحة. لإخفائها اضغط «إخفاء السعر» من قائمة الفعاليات."
-                    : "الأسعار مخفية حتى آخر خطوة. لإظهارها من أول الصفحة اضغط «إظهار السعر» من قائمة الفعاليات."}
+                    ? "الأسعار ظاهرة للزائر في خطوة اختيار التذاكر. لإخفائها اضغط «إخفاء السعر» من قائمة الفعاليات."
+                    : "الأسعار مخفية حتى آخر خطوة. لإظهارها في خطوة اختيار التذاكر اضغط «إظهار السعر» من قائمة الفعاليات."}
                 </p>
                 {tickets.map((t, i) => (
                   <div key={t.id} className="space-y-3 rounded-xl border border-white/10 bg-black/25 p-3">
@@ -512,6 +519,15 @@ export default function EventPageBuilder({
                   <button type="button" onClick={() => setTickets((l) => [...l, { id: uid(), labelAr: "", labelEn: "", guests: 1, price: 0 }])} className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/20 py-2.5 text-xs font-bold text-white/75 hover:border-[#cba135]/60"><Plus size={14} /> أضف نوع تذكرة</button>
                 ) : null}
                 <Field label="ملاحظة بجانب السعر (اختياري)"><input value={priceNote} onChange={(e) => setPriceNote(e.target.value)} placeholder="مثال: شامل العشاء" className={INPUT} /></Field>
+                <fieldset className="space-y-3 rounded-xl border border-white/10 bg-black/25 p-3">
+                  <legend className="px-1 text-sm font-black">حساب التحويل</legend>
+                  <p className="text-xs leading-6 text-white/60">يظهر للزائر بعد إرسال الطلب، ومعه زر نسخ ورفع الإيصال. اترك الآيبان فاضي لإخفائه.</p>
+                  <Field label="الآيبان"><input dir="ltr" value={bank.iban} onChange={(e) => setBank({ ...bank, iban: e.target.value })} placeholder="SA..." className={INPUT} /></Field>
+                  <Field label="اسم الحساب"><input value={bank.holderAr} onChange={(e) => setBank({ ...bank, holderAr: e.target.value })} className={INPUT} /></Field>
+                  <Field label="البنك"><input value={bank.bankAr} onChange={(e) => setBank({ ...bank, bankAr: e.target.value })} className={INPUT} /></Field>
+                  <Field label="Account name (English)"><input dir="ltr" value={bank.holderEn} onChange={(e) => setBank({ ...bank, holderEn: e.target.value })} className={INPUT} /></Field>
+                  <Field label="Bank (English)"><input dir="ltr" value={bank.bankEn} onChange={(e) => setBank({ ...bank, bankEn: e.target.value })} className={INPUT} /></Field>
+                </fieldset>
               </div>
             ) : null}
           </div>

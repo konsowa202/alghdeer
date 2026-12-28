@@ -21,6 +21,7 @@ import {
   type PublicEventCampaign,
 } from "./events-types";
 
+import { sanitizeBank, type EventBank } from "./bank-account";
 import { sanitizeHomeAd, type EventHomeAd } from "./home-ad";
 
 const CONFIG_PREFIX = "EVTCFG-";
@@ -218,6 +219,7 @@ function parseConfigRow(row: DatabaseRow): EventCampaign | null {
     fields: sanitizeFieldConfigs(cfg.fields),
     sections: sanitizeSections(cfg.sections),
     ticketTypes: sanitizeTicketTypes(cfg.ticketTypes),
+    ...(sanitizeBank(cfg.bank) ? { bank: sanitizeBank(cfg.bank) } : {}),
     ...(cfg.homeAd ? { homeAd: sanitizeHomeAd(cfg.homeAd) } : {}),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at || row.created_at).toISOString(),
@@ -265,6 +267,10 @@ function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null 
     typeof waSentEntry?.at === "string" && Number.isFinite(Date.parse(waSentEntry.at))
       ? new Date(waSentEntry.at).toISOString()
       : undefined;
+  const receipts = arr.flatMap((e) => {
+    const r = e as { type?: unknown; id?: unknown; at?: unknown } | null;
+    return r?.type === "receipt" && typeof r.id === "string" && typeof r.at === "string" ? [{ id: r.id, at: r.at }] : [];
+  });
   return {
     id: row.id,
     eventSlug: stripCtrl(meta?.eventSlug) || "general",
@@ -287,6 +293,7 @@ function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null 
       : {}),
     ...(stripCtrl(meta?.ticketLabel) ? { ticketLabel: stripCtrl(meta?.ticketLabel) } : {}),
     ...(meta?.priceStage === "quoted" && row.status === "pending" ? { isLead: true } : {}),
+    ...(receipts.length ? { receipts } : {}),
     ...(whatsappSentAt ? { whatsappSentAt } : {}),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
@@ -596,6 +603,8 @@ export type SaveEventCampaignInput = {
   sections?: EventSection[];
   ticketTypes?: EventTicketType[];
   homeAd?: EventHomeAd;
+  /** An empty IBAN removes the account. */
+  bank?: EventBank;
 };
 
 export async function saveEventCampaign(
@@ -605,6 +614,9 @@ export async function saveEventCampaign(
   const titleAr = stripCtrl(input.titleAr).slice(0, 120);
   if (titleAr.length < 2) {
     throw new Error("يرجى إدخال عنوان الفعالية (حرفان على الأقل).");
+  }
+  if (input.bank?.iban && !sanitizeBank(input.bank)) {
+    throw new Error("رقم الآيبان غير صحيح. راجعه وأعد الحفظ.");
   }
   const slug = slugifyEvent(input.originalSlug || input.slug || input.titleEn || titleAr);
   const existing = await getEventCampaignBySlug(slug, staffAccessToken);
@@ -667,6 +679,7 @@ export async function saveEventCampaign(
     fields: input.fields ? sanitizeFieldConfigs(input.fields) : existing?.fields || cloneDefaultFields(),
     sections: sanitizeSections(input.sections ?? existing?.sections),
     ticketTypes: sanitizeTicketTypes(input.ticketTypes ?? existing?.ticketTypes),
+    ...(sanitizeBank(input.bank ?? existing?.bank) ? { bank: sanitizeBank(input.bank ?? existing?.bank) } : {}),
     ...(input.homeAd ?? existing?.homeAd ? { homeAd: sanitizeHomeAd(input.homeAd ?? existing?.homeAd) } : {}),
     createdAt: existing?.createdAt || now,
     updatedAt: now,
@@ -936,7 +949,7 @@ export async function createEventRegistration(
   return { ok: false, error: "تعذر إصدار رقم التذكرة، حاول مرة أخرى.", statusCode: 500 };
 }
 
-async function findQuote(
+export async function findQuote(
   slug: string,
   id: string,
   token: string

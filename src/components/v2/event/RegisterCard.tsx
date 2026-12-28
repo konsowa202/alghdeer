@@ -60,6 +60,7 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [issuedReg, setIssuedReg] = useState<EventRegistrationRecord | null>(null);
+  const [quoteToken, setQuoteToken] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [downloadingPng, setDownloadingPng] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
@@ -110,8 +111,31 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
     };
   }, [ticketDetails]);
 
-  function showTicket(reg: EventRegistrationRecord) {
+  // Guests leave for their bank app and come back: the page may have reloaded, so the request is kept on this device.
+  const storeKey = `ev-request:${event.slug}`;
+  useEffect(() => {
+    try {
+      const kept = JSON.parse(localStorage.getItem(storeKey) ?? "null") as { reg?: EventRegistrationRecord; token?: string } | null;
+      if (!kept?.reg?.id || Date.parse(event.eventDate) + 86400000 < Date.now()) return;
+      setIssuedReg(kept.reg);
+      setQuoteToken(kept.token ?? "");
+    } catch {
+      // Private browsing or damaged data: start with an empty form.
+    }
+  }, [storeKey, event.eventDate]);
+  function keep(reg: EventRegistrationRecord | null, token = "") {
     setIssuedReg(reg);
+    setQuoteToken(token);
+    try {
+      if (reg?.status === "pending") localStorage.setItem(storeKey, JSON.stringify({ reg, token }));
+      else localStorage.removeItem(storeKey);
+    } catch {
+      // Nothing is lost on this screen; it only will not survive a reload.
+    }
+  }
+
+  function showTicket(reg: EventRegistrationRecord, token = "") {
+    keep(reg, token);
     requestAnimationFrame(() => {
       const top = (cardRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 90;
       window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
@@ -177,7 +201,7 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
               <div className="ev-card relative overflow-hidden rounded-[26px] border-[1.5px] border-[rgba(140,106,28,0.32)] bg-[#FBF5E6]/95 shadow-[0_24px_60px_rgba(40,25,10,0.14)]">
                 <Band className="w-full" />
                 <div className="p-6 sm:p-9 md:p-11">
-                  <RequestReceived reg={issuedReg} title={eventTitle} date={formattedDate} onAgain={() => { setIssuedReg(null); setAnswers({}); }} />
+                  <RequestReceived key={issuedReg.id} reg={issuedReg} token={quoteToken} bank={event.bank} title={eventTitle} date={formattedDate} onUploaded={(reg) => keep(reg, quoteToken)} onAgain={() => { keep(null); setAnswers({}); }} />
                 </div>
                 <Band className="w-full" />
               </div>

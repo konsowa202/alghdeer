@@ -177,11 +177,6 @@ export const EVENT_CSS = `
 .ev-count button:disabled{opacity:.3}
 .ev-count button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .ev-count output{min-width:2.4rem;text-align:center;font-weight:900;font-size:1.35rem;font-variant-numeric:tabular-nums}
-.ev-prices{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:1.25rem 0 0!important}
-.ev-prices li{display:flex;flex-direction:column;gap:.1rem;padding:.6rem .5rem;border-radius:14px;border:1.5px solid rgba(140,106,28,.3);text-align:center;font-weight:700;font-size:.95rem}
-.ev-prices b{font-weight:900;font-size:1.25rem;color:var(--ember)}
-@media(min-width:640px){.ev-prices{grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr))}}
-.ev-posters .ev-prices li{border-color:var(--line);background:#f3f6ff}
 .ev-type .v2-small{display:block}
 .ev-type .v2-small b{display:block;font-weight:900;font-size:1.05rem;color:var(--ember)}
 .ev-sum b{font-weight:900;font-size:1.5rem;color:var(--ember);margin-inline-end:.75rem}
@@ -190,6 +185,20 @@ export const EVENT_CSS = `
 .ev-received-ic{display:grid;place-items:center;width:72px;height:72px;margin:0 auto 1.25rem;border-radius:99px;background:var(--ember);color:#fff}
 .ev-received .v2-body{text-wrap:balance;margin:.5rem 0 0;font-size:1.15rem;font-weight:700}
 .ev-received .ev-actions{justify-content:center}
+.ev-pay{margin:1.75rem 0 0;padding:1.4rem;border-radius:18px;border:2px solid var(--ember);background:#fff;text-align:start}
+.ev-pay dl{display:grid;gap:.75rem;margin:0}
+.ev-pay dl>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:.15rem 1rem}
+.ev-pay dt{color:var(--ink-soft);font-weight:600}.ev-pay dd{margin:0;font-weight:800}
+.ev-pay .ev-pay-total dd{font-weight:900;font-size:1.7rem;line-height:1.3;color:var(--ember)}
+.ev-iban{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-top:1rem;padding:.6rem .6rem .6rem 1rem;border-radius:14px;background:#f1f4fd;direction:ltr}
+.ev-iban code{font-family:var(--sans);font-weight:800;font-size:clamp(.98rem,2.6vw,1.2rem);line-height:1.6;color:var(--ink);user-select:all}
+.ev-iban code span{display:inline-block;margin-inline-end:.4em}
+.ev-iban .v2-btn{flex-shrink:0;height:2.9rem;padding-inline:1.1rem;font-size:1rem}
+.ev-pay-how{margin:1.1rem 0 0;font-weight:800;font-size:1.08rem;line-height:1.75;text-wrap:balance}
+.ev-pay .ev-actions{margin-top:1.1rem}.ev-pay .ev-actions>*{flex:1 1 100%;min-width:0;padding-inline:.75rem;white-space:normal;text-align:center;line-height:1.45}
+@media(max-width:639px){.ev-pay{padding:1.1rem .9rem}.ev-iban{padding-inline-start:.75rem;gap:.5rem}}
+.ev-pay-done{display:flex;align-items:center;gap:.5rem;margin:1rem 0 0;font-weight:800;color:#13774a}
+.ev-pay .v2-small{margin-top:.8rem}
 .ev-review{margin:1.5rem 0 0;border-top:1.5px solid rgba(140,106,28,.3)}
 .ev-review>div{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;padding:1rem 0;border-bottom:1.5px solid rgba(140,106,28,.3)}
 .ev-review dt{color:var(--ink-soft);font-weight:600}.ev-review dt small{display:block;font-size:.85rem}

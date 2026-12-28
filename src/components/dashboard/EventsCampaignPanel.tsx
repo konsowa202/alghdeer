@@ -18,6 +18,7 @@ import {
   Globe,
   LayoutTemplate,
   Megaphone,
+  Receipt,
   Lock,
   MessageCircle,
   Phone,
@@ -1196,6 +1197,19 @@ export default function EventsCampaignPanel() {
 
                             {/* Quick Action Buttons */}
                             <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              {(reg.receipts ?? []).map((r, i, all) => (
+                                <a
+                                  key={r.id}
+                                  href={`/api/events/receipts/${r.id}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={`رُفع: ${formatCreated(r.at)}`}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-sky-400/40 bg-sky-500/20 px-2.5 py-1.5 text-[11px] font-bold text-sky-100 hover:bg-sky-500/30"
+                                >
+                                  <Receipt size={13} />
+                                  {all.length > 1 ? `إيصال التحويل ${i + 1}` : "إيصال التحويل"}
+                                </a>
+                              ))}
                               {!qrActive && reg.status !== "cancelled" ? (
                                 <button
                                   type="button"

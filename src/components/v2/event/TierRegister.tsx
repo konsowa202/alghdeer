@@ -16,7 +16,7 @@ export default function TierRegister({
   onIssued,
 }: {
   event: PublicEventCampaign;
-  onIssued: (reg: EventRegistrationRecord) => void;
+  onIssued: (reg: EventRegistrationRecord, token: string) => void;
 }) {
   const { ar, L, n } = useL();
   const [step, setStep] = useState(0);
@@ -101,7 +101,7 @@ export default function TierRegister({
       id: quote.id,
       token: quote.token,
     });
-    if (data?.registration) onIssued(data.registration);
+    if (data?.registration) onIssued(data.registration, quote.token);
   }
 
   const steps = [L("بياناتك", "Your details"), L("التذاكر", "Tickets"), priced ? L("المراجعة", "Review") : L("السعر والتأكيد", "Price & confirm")];
@@ -130,18 +130,9 @@ export default function TierRegister({
       {error ? <p role="alert" className="ev-error">{error}</p> : null}
 
       {step === 0 ? (
-        <>
-        {priced ? (
-          <ul className="ev-prices" aria-label={L("أسعار التذاكر", "Ticket prices")}>
-            {event.ticketTypes.map((t) => (
-              <li key={t.id}><span>{ar ? t.labelAr : t.labelEn}</span><b>{money(t.price ?? 0)}</b></li>
-            ))}
-          </ul>
-        ) : null}
         <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
           <EventFields fields={event.fields.filter((f) => f.enabled)} answers={answers} setAnswers={setAnswers} />
         </div>
-        </>
       ) : null}
 
       {step === 1 ? (
