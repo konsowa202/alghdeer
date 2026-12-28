@@ -398,10 +398,10 @@ export const DEC31_TEMPLATE = {
   titleEn: "New Year's Eve 2027",
   subtitleAr: "دي جي وعروض فنية وعشا، وتطيير البالونات الساعة 12",
   subtitleEn: "DJ, live shows and dinner, with the balloon release at midnight",
-  descriptionAr: "استقبال الضيوف 8:30 المسا مع الدي جي، ثم عروض فنية وعشا ورقص وطرب، والعد التنازلي وتطيير البالونات الساعة 12، والختام بالعرض الأمريكي.",
-  descriptionEn: "Doors open at 8:30 PM with the DJ, then live shows, dinner and dancing, the countdown and balloon release at midnight, and the American show to close.",
-  // 8:30 PM Riyadh time
-  eventDate: "2026-12-31T17:30:00.000Z",
+  descriptionAr: "استقبال الضيوف 8:00 المسا مع الدي جي، ثم عروض فنية وعشا ورقص وطرب، والعد التنازلي وتطيير البالونات الساعة 12، والختام بالعرض الأمريكي.",
+  descriptionEn: "Doors open at 8:00 PM with the DJ, then live shows, dinner and dancing, the countdown and balloon release at midnight, and the American show to close.",
+  // 8:00 PM Riyadh time
+  eventDate: "2026-12-31T17:00:00.000Z",
   mode: "individual" as const,
   capacity: 0,
   showOnLanding: false,
