@@ -17,12 +17,16 @@ import { EVENT_CSS } from "./styles";
 /** Public event page assembled from the sections staff arranged in the dashboard. */
 export default function EventLandingView({ event }: { event: PublicEventCampaign }) {
   const { ar, L, lang, setLang } = useL();
-  const book = useRef<HTMLElement>(null);
+  const book = useRef<HTMLDivElement>(null);
+  const withPosters = event.sections[0]?.layout === "posters";
   const [bar, setBar] = useState(true);
 
   useEffect(() => {
     if (!book.current) return;
-    const io = new IntersectionObserver(([e]) => setBar(!e.isIntersecting && e.boundingClientRect.top > 0));
+    const io = new IntersectionObserver(([e]) => setBar(!e.isIntersecting && e.boundingClientRect.top > 0), {
+      // keep the button until a good part of the form is on screen, not just its top edge
+      rootMargin: "0px 0px -35% 0px",
+    });
     io.observe(book.current);
     return () => io.disconnect();
   }, []);
@@ -46,15 +50,23 @@ export default function EventLandingView({ event }: { event: PublicEventCampaign
         </header>
 
         <main>
-          {event.sections.map((s, i) => <EventSectionView key={s.id} section={s} info={event} index={i} />)}
-          <section id="book" ref={book} className="ev-book v2-paper ev-sec">
-            <div className="v2-wrap">
+          {event.sections.map((s, i) => (
+            <EventSectionView
+              key={s.id}
+              section={s}
+              info={event}
+              index={i}
+              booking={s.layout === "posters" ? <div id="book" ref={book} className="ev-book mt-7"><RegisterCard event={event} /></div> : undefined}
+            />
+          ))}
+          {withPosters ? null : <section className="v2-paper ev-sec">
+            <div id="book" ref={book} className="ev-book v2-wrap">
               <div className="mx-auto max-w-4xl">
                 <h2 className="ev-h">{L("احجز تذكرتك", "Book your ticket")}</h2>
                 <RegisterCard event={event} />
               </div>
             </div>
-          </section>
+          </section>}
         </main>
 
         <footer className="ev-foot v2-paper border-t border-[rgba(140,106,28,0.22)] py-6">

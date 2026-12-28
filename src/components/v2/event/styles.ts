@@ -15,6 +15,35 @@ export const EVENT_CSS = `
 .ev-facts li{display:flex;align-items:center;gap:.75rem;font-weight:700;font-size:1.05rem;color:var(--paper-hi)}
 .ev-facts svg{color:var(--gold);flex-shrink:0}
 
+/* ads with booking beside them */
+.ev-posters{padding-block:88px 3rem;background:#070b22}
+.ev-posters-grid{display:grid;gap:2.25rem}
+.ev-posters-row{display:flex;gap:.9rem;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-1.25rem;padding-inline:1.25rem;scroll-padding-inline:1.25rem;scrollbar-width:none}
+.ev-posters-row::-webkit-scrollbar{display:none}
+.ev-poster{flex:0 0 auto;width:min(80vw,calc((100svh - 190px)*.5625));scroll-snap-align:start;padding:0;border:0;background:none;border-radius:18px;overflow:hidden;cursor:zoom-in;box-shadow:0 0 0 1px rgba(150,180,255,.22)}
+.ev-poster img{display:block;width:100%;height:auto}
+.ev-poster:focus-visible{outline:3px solid #6f9bff;outline-offset:3px}
+.ev-posters-row.is-one{justify-content:center}
+.ev-posters .ev-hero-title{font-size:clamp(2.2rem,3.6vw,3.3rem)}
+.ev-posters .ev-facts{margin-top:1rem!important;gap:.6rem}
+.ev-posters .ev-facts svg{color:#8fb0ff}
+/* the card is light even though the section is dark */
+.ev-posters .ev-book{color:var(--ink)}
+.ev-posters .ev-book :is(.v2-title-sm,.v2-body){color:var(--ink)}
+.ev-posters .ev-book .v2-small{color:var(--ink-soft)}
+@media(min-width:768px){.ev-posters-row{margin:0;padding:0;overflow:visible}.ev-poster{flex:1 1 0;width:auto;min-width:0;max-width:420px}}
+@media(min-width:1024px){
+  .ev-posters{padding-top:108px}
+  .ev-posters-grid{grid-template-columns:1.4fr 1fr;gap:2.5rem;align-items:start}
+  /* the issued ticket needs the full width, and by then the ads have done their job */
+  .ev-posters-grid:has(.ev-ticket){grid-template-columns:minmax(0,60rem);justify-content:center}
+}
+.ev-posters-grid:has(.ev-ticket) .ev-posters-row{display:none}
+.ev-lightbox{border:0;padding:0;background:none;max-width:none;max-height:none;margin:auto;overflow:visible}
+.ev-lightbox::backdrop{background:rgba(3,5,16,.9)}
+.ev-lightbox img{display:block;max-width:94vw;max-height:94svh;border-radius:14px}
+.ev-lightbox-x{position:absolute;top:.6rem;inset-inline-end:.6rem;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:99px;background:#fff;color:#070b22;cursor:pointer}
+
 /* shared heading */
 .ev-h{font-family:var(--display);font-weight:900;margin:0;color:var(--ink);font-size:clamp(2.1rem,4.4vw,3.9rem);line-height:1.3;text-wrap:balance}
 .v2:lang(en) .ev-h{line-height:1.1}
@@ -88,6 +117,7 @@ export const EVENT_CSS = `
 .ev-error{margin:1.25rem 0 0;padding:.8rem 1rem;border-radius:14px;border:1.5px solid rgba(181,56,42,.4);background:rgba(181,56,42,.08);color:#9a2e22;font-weight:700}
 .ev-types{display:grid;gap:.9rem;margin-top:1.5rem}
 @media(min-width:640px){.ev-types{grid-template-columns:repeat(auto-fit,minmax(9rem,1fr))}}
+.ev-types:has(>:nth-child(4):last-child),.ev-posters .ev-types{grid-template-columns:1fr 1fr}
 .ev-type{position:relative;display:flex;flex-direction:column;gap:.2rem;padding:1.3rem 1.25rem;border-radius:18px;border:1.5px solid rgba(140,106,28,.35);background:rgba(244,234,210,.5);cursor:pointer;transition:border-color .2s,background .2s}
 .ev-type:hover{border-color:var(--ember)}
 .ev-type.is-on{border-color:var(--ember);background:#fff;box-shadow:inset 0 0 0 1.5px var(--ember)}

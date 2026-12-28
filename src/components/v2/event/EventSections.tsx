@@ -8,6 +8,7 @@ import { mediaSrc } from "@/lib/event-sections";
 import { trackContactClick } from "@/lib/analytics";
 import { Photo, Reveal, useL, Video } from "../kit";
 import { WA } from "../Top";
+import Posters from "./Posters";
 
 /** What a section needs to know about its event (the builder passes unsaved values). */
 export type EventInfo = {
@@ -42,7 +43,7 @@ function Arch({ id, alt, eager }: { id?: string; alt: string; eager?: boolean })
 }
 
 /** `index` is the section's place on the page: it alternates paper tones and picture sides. */
-export default function EventSectionView({ section: s, info, index }: { section: EventSection; info: EventInfo; index: number }) {
+export default function EventSectionView({ section: s, info, index, booking }: { section: EventSection; info: EventInfo; index: number; booking?: React.ReactNode }) {
   const { ar, L } = useL();
   const pick = (a: string, e: string) => (ar ? a : e || a);
   const title = pick(s.titleAr, s.titleEn);
@@ -52,6 +53,7 @@ export default function EventSectionView({ section: s, info, index }: { section:
   const heading = title ? <Reveal y={24}><h2 className="ev-h">{title}</h2></Reveal> : null;
 
   switch (s.layout) {
+    case "posters":
     case "hero": {
       const d = new Date(info.eventDate);
       const zone = { timeZone: "Asia/Riyadh" } as const;
@@ -60,16 +62,33 @@ export default function EventSectionView({ section: s, info, index }: { section:
       const time = new Intl.DateTimeFormat(loc, { ...zone, hour: "numeric", minute: "2-digit" }).format(d);
       const name = title || pick(info.titleAr, info.titleEn);
       const sub = text || pick(info.subtitleAr, info.subtitleEn);
+      const facts = (
+        <ul className="ev-facts v2-fade" style={{ animationDelay: ".22s" }}>
+          <li><Calendar size={20} />{L(`${day}، ${time}`, `${day}, ${time}`)}</li>
+          <li><MapPin size={20} />{pick(info.locationAr, info.locationEn)}</li>
+        </ul>
+      );
+      if (s.layout === "posters") {
+        return (
+          <section id="top" className="v2-night ev-posters">
+            <div className="v2-wrap ev-posters-grid">
+              <Posters media={s.media} />
+              <div className="ev-posters-side">
+                <h1 className="ev-hero-title">{name}</h1>
+                {facts}
+                {booking}
+              </div>
+            </div>
+          </section>
+        );
+      }
       return (
         <section id="top" className="v2-night ev-hero relative overflow-hidden">
           <div className="v2-wrap ev-hero-grid">
             <div>
               <h1 className="ev-hero-title v2-fade">{name}</h1>
               {sub ? <p className="v2-lead v2-fade mt-5 max-w-xl" style={{ animationDelay: ".12s" }}>{sub}</p> : null}
-              <ul className="ev-facts v2-fade" style={{ animationDelay: ".22s" }}>
-                <li><Calendar size={20} />{L(`${day}، ${time}`, `${day}, ${time}`)}</li>
-                <li><MapPin size={20} />{pick(info.locationAr, info.locationEn)}</li>
-              </ul>
+              {facts}
               <a href="#book" className="v2-btn v2-btn-ember v2-fade mt-9 h-14 px-9 text-lg" style={{ animationDelay: ".32s" }}>
                 {L("احجز تذكرتك", "Book your ticket")}
               </a>

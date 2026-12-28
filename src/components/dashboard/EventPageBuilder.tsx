@@ -5,8 +5,8 @@ import {
   ArrowDown, ArrowUp, Check, Copy, ExternalLink, GripVertical, Layers, Play, Plus, Settings2, Tag, Trash2, X,
 } from "lucide-react";
 import {
-  EVENT_BLOCKS, EVENT_MEDIA, SWITCHABLE_LAYOUTS, maxMediaFor, mediaSrc, newSection, starterSections,
-  type EventSection, type EventSectionGroup, type EventTicketType,
+  EVENT_BLOCKS, SWITCHABLE_LAYOUTS, isTopLayout, maxMediaFor, mediaFor, mediaSrc, newSection, starterSections,
+  type EventMedia, type EventSection, type EventSectionGroup, type EventTicketType,
 } from "@/lib/event-sections";
 import type { EventCampaign } from "@/lib/events-types";
 import EventSectionView from "@/components/v2/event/EventSections";
@@ -21,6 +21,9 @@ type Tab = "sections" | "edit" | "tickets";
 const PREVIEW_WIDTH = 1280;
 /** Dragging updates state on every move; memo keeps that from re-rendering every section. */
 const SectionPreview = React.memo(EventSectionView);
+const BOOKING_PLACEHOLDER = (
+  <div className="v2-paper mt-7 rounded-2xl px-8 py-16 text-center"><span className="v2-title-sm">فورم الحجز</span></div>
+);
 const INPUT = "w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-sm text-white placeholder:text-white/30 focus:border-[#cba135] focus:outline-none";
 const uid = () => Math.random().toString(36).slice(2, 9);
 const blockLabel = (s: EventSection) => EVENT_BLOCKS.find((b) => b.type === s.type)?.label ?? "سكشن";
@@ -53,10 +56,10 @@ function LinesField({ label, value, onChange, dir }: { label: string; value: str
   );
 }
 
-function MediaPicker({ selected, max, used, onChange }: { selected: string[]; max: number; used: Set<string>; onChange: (v: string[]) => void }) {
+function MediaPicker({ options, selected, max, used, onChange }: { options: EventMedia[]; selected: string[]; max: number; used: Set<string>; onChange: (v: string[]) => void }) {
   return (
     <div className="grid grid-cols-3 gap-2">
-      {EVENT_MEDIA.map((m) => {
+      {options.map((m) => {
         const at = selected.indexOf(m.key);
         const on = at >= 0;
         return (
@@ -69,7 +72,7 @@ function MediaPicker({ selected, max, used, onChange }: { selected: string[]; ma
             onClick={() =>
               onChange(on ? selected.filter((k) => k !== m.key) : max === 1 ? [m.key] : [...selected, m.key].slice(-max))
             }
-            className={`relative aspect-[4/3] overflow-hidden rounded-lg border-2 ${on ? "border-[#cba135]" : "border-transparent hover:border-white/40"}`}
+            className={`relative ${m.key.startsWith("e:") ? "aspect-[9/16]" : "aspect-[4/3]"} overflow-hidden rounded-lg border-2 ${on ? "border-[#cba135]" : "border-transparent hover:border-white/40"}`}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={mediaSrc(m.key).thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
@@ -148,6 +151,7 @@ export default function EventPageBuilder({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
+  const withPosters = sections[0]?.layout === "posters";
   const selected = sections.find((s) => s.id === selectedId);
   const used = useMemo(
     () => new Set(sections.flatMap((s) => [...s.media, ...(s.groups ?? []).flatMap((g) => (g.media ? [g.media] : []))])),
@@ -167,13 +171,14 @@ export default function EventPageBuilder({
   const patchGroup = (id: string, p: Partial<EventSectionGroup>) =>
     patch({ groups: (selected?.groups ?? []).map((g) => (g.id === id ? { ...g, ...p } : g)) });
 
-  /** The hero stays first, so nothing can land above it. */
-  const clamp = (at: number, list: EventSection[]) => Math.max(list[0]?.layout === "hero" ? 1 : 0, Math.min(at, list.length));
+  /** The opening section stays first, so nothing can land above it. */
+  const clamp = (at: number, list: EventSection[]) => Math.max(list[0] && isTopLayout(list[0].layout) ? 1 : 0, Math.min(at, list.length));
 
   function add(type: string, at = sections.length) {
     const s = newSection(type, `${type}-${uid()}`);
     setSections((list) => {
-      if (s.layout === "hero") return list.some((x) => x.layout === "hero") ? list : [s, ...list];
+      // A page has one opening section, so adding the other kind swaps it.
+      if (isTopLayout(s.layout)) return [s, ...list.filter((x) => !isTopLayout(x.layout))];
       const next = [...list];
       next.splice(clamp(at, list), 0, s);
       return next;
@@ -184,7 +189,7 @@ export default function EventPageBuilder({
   function move(id: string, to: number) {
     setSections((list) => {
       const from = list.findIndex((s) => s.id === id);
-      if (from < 0 || list[from]!.layout === "hero") return list;
+      if (from < 0 || isTopLayout(list[from]!.layout)) return list;
       const next = [...list];
       const [item] = next.splice(from, 1);
       next.splice(clamp(to > from ? to - 1 : to, next), 0, item!);
@@ -358,7 +363,7 @@ export default function EventPageBuilder({
                   <h3 className="mb-2 text-sm font-black">ترتيب الصفحة</h3>
                   <div className="space-y-1.5" onDrop={drop} onDragEnter={acceptDrop} onDragOver={acceptDrop}>
                     {sections.map((s, i) => {
-                      const fixed = s.layout === "hero";
+                      const fixed = isTopLayout(s.layout);
                       return (
                         <React.Fragment key={s.id}>
                           {line(i)}
@@ -383,7 +388,9 @@ export default function EventPageBuilder({
                       );
                     })}
                     {line(sections.length)}
-                    <p className="rounded-xl border border-dashed border-white/15 px-3 py-2.5 text-center text-xs text-white/50">فورم الحجز يأتي دائمًا في آخر الصفحة</p>
+                    <p className="rounded-xl border border-dashed border-white/15 px-3 py-2.5 text-center text-xs text-white/50">
+                      {withPosters ? "فورم الحجز يظهر بجانب الإعلانات" : "فورم الحجز يأتي دائمًا في آخر الصفحة"}
+                    </p>
                   </div>
                 </div>
 
@@ -391,7 +398,7 @@ export default function EventPageBuilder({
                   <h3 className="text-sm font-black">أضف سكشن</h3>
                   <p className="mb-3 mt-1 text-xs text-white/55">اسحبه إلى مكانه في الصفحة، أو اضغط عليه ليُضاف في الآخر.</p>
                   <div className="grid grid-cols-2 gap-2.5">
-                    {EVENT_BLOCKS.filter((b) => b.type !== "hero" || !sections.some((s) => s.layout === "hero")).map((b) => {
+                    {EVENT_BLOCKS.filter((b) => !isTopLayout(b.section.layout) || !sections.some((s) => s.layout === b.section.layout)).map((b) => {
                       const cover = b.section.media[0] ?? b.section.groups?.find((g) => g.media)?.media;
                       return (
                         <button
@@ -432,7 +439,7 @@ export default function EventPageBuilder({
                 <div key={selected.id} className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-black">{blockLabel(selected)}</h3>
-                    {selected.layout !== "hero" ? (
+                    {!isTopLayout(selected.layout) ? (
                       <div className="flex gap-1">
                         <button type="button" onClick={() => duplicate(selected.id)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold text-white/65 hover:bg-white/10"><Copy size={13} /> تكرار</button>
                         <button type="button" onClick={() => remove(selected.id)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold text-red-300 hover:bg-red-500/15"><Trash2 size={13} /> حذف</button>
@@ -440,7 +447,7 @@ export default function EventPageBuilder({
                     ) : null}
                   </div>
 
-                  {selected.layout === "hero" ? (
+                  {isTopLayout(selected.layout) ? (
                     <>
                       <Field label="اسم الفعالية"><input value={info.titleAr} onChange={(e) => setInfo({ ...info, titleAr: e.target.value })} className={INPUT} /></Field>
                       <Field label="السطر التعريفي"><textarea rows={2} value={info.subtitleAr} onChange={(e) => setInfo({ ...info, subtitleAr: e.target.value })} className={INPUT} /></Field>
@@ -487,7 +494,7 @@ export default function EventPageBuilder({
                         <Field label="Title (English)"><input dir="ltr" value={g.titleEn} onChange={(e) => patchGroup(g.id, { titleEn: e.target.value })} className={INPUT} /></Field>
                         <LinesField label="Items (English)" dir="ltr" value={g.itemsEn} onChange={(v) => patchGroup(g.id, { itemsEn: v })} />
                         {selected.layout === "package" ? (
-                          <MediaPicker selected={g.media ? [g.media] : []} max={1} used={used} onChange={(v) => patchGroup(g.id, { media: v[0] })} />
+                          <MediaPicker options={mediaFor("package")} selected={g.media ? [g.media] : []} max={1} used={used} onChange={(v) => patchGroup(g.id, { media: v[0] })} />
                         ) : null}
                         <button type="button" onClick={() => patch({ groups: selected.groups!.filter((x) => x.id !== g.id) })} className="inline-flex items-center gap-1 text-xs font-bold text-red-300"><Trash2 size={13} /> حذف «{g.titleAr || "المجموعة"}»</button>
                       </div>
@@ -500,13 +507,13 @@ export default function EventPageBuilder({
                   {maxMediaFor(selected.layout) > 0 ? (
                     <div>
                       <span className="mb-1.5 block text-xs font-bold text-white/65">
-                        {maxMediaFor(selected.layout) > 1 ? "الصور والفيديو (حتى 3، الأولى هي الكبيرة)" : "الصورة أو الفيديو"}
+                        {maxMediaFor(selected.layout) > 1 ? selected.layout === "posters" ? "الإعلانات (حتى 2)" : "الصور والفيديو (حتى 3، الأولى هي الكبيرة)" : "الصورة أو الفيديو"}
                       </span>
-                      <MediaPicker selected={selected.media} max={maxMediaFor(selected.layout)} used={used} onChange={(media) => patch({ media })} />
+                      <MediaPicker options={mediaFor(selected.layout)} selected={selected.media} max={maxMediaFor(selected.layout)} used={used} onChange={(media) => patch({ media })} />
                     </div>
                   ) : null}
 
-                  {selected.layout !== "hero" ? (
+                  {!isTopLayout(selected.layout) ? (
                     <>
                       <Field label="Title (English)"><input dir="ltr" value={selected.titleEn} onChange={(e) => patch({ titleEn: e.target.value })} className={INPUT} /></Field>
                       <Field label="Text (English)"><textarea dir="ltr" rows={3} value={selected.textEn} onChange={(e) => patch({ textEn: e.target.value })} className={INPUT} /></Field>
@@ -549,26 +556,26 @@ export default function EventPageBuilder({
                 <React.Fragment key={s.id}>
                   {line(i)}
                   <div id={`pv-${s.id}`} className="relative" {...dropProps(i)}>
-                    <div className="pointer-events-none" aria-hidden><SectionPreview section={s} info={info} index={i} /></div>
+                    <div className="pointer-events-none" aria-hidden><SectionPreview section={s} info={info} index={i} booking={s.layout === "posters" ? BOOKING_PLACEHOLDER : undefined} /></div>
                     <button
                       type="button"
                       aria-label={`تعديل ${blockLabel(s)}`}
                       onClick={() => open(s.id)}
-                      {...(s.layout === "hero" ? {} : dragProps({ kind: "move", id: s.id }))}
-                      className={`group absolute inset-0 z-10 w-full ${s.layout === "hero" ? "cursor-pointer" : "cursor-grab"} ${selectedId === s.id ? "shadow-[inset_0_0_0_5px_#cba135]" : "hover:shadow-[inset_0_0_0_4px_rgba(203,161,53,.55)]"}`}
+                      {...(isTopLayout(s.layout) ? {} : dragProps({ kind: "move", id: s.id }))}
+                      className={`group absolute inset-0 z-10 w-full ${isTopLayout(s.layout) ? "cursor-pointer" : "cursor-grab"} ${selectedId === s.id ? "shadow-[inset_0_0_0_5px_#cba135]" : "hover:shadow-[inset_0_0_0_4px_rgba(203,161,53,.55)]"}`}
                     >
                       <span className={`absolute start-5 top-5 inline-flex items-center gap-2 rounded-xl bg-black px-4 py-2 text-xl font-bold text-white ${selectedId === s.id ? "" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"}`}>
-                        {s.layout === "hero" ? null : <GripVertical size={20} />} {blockLabel(s)}
+                        {isTopLayout(s.layout) ? null : <GripVertical size={20} />} {blockLabel(s)}
                       </span>
                     </button>
                   </div>
                 </React.Fragment>
               ))}
               {line(sections.length)}
-              <button type="button" onClick={() => setTab("tickets")} className="v2-kraft block w-full px-12 py-16 text-center" {...dropProps(sections.length - 1)}>
+              {withPosters ? null : <button type="button" onClick={() => setTab("tickets")} className="v2-kraft block w-full px-12 py-16 text-center" {...dropProps(sections.length - 1)}>
                 <span className="ev-h block">احجز تذكرتك</span>
                 <span className="v2-lead mt-4 block">فورم الحجز: البيانات، ثم {tickets.length ? tickets.map((t) => t.labelAr).filter(Boolean).join(" أو ") : "بيانات التذكرة"}، ثم السعر والتأكيد</span>
-              </button>
+              </button>}
             </div>
           </div>
         </div>

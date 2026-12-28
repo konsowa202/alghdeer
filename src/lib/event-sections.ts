@@ -2,6 +2,7 @@
 
 export type EventSectionLayout =
   | "hero"
+  | "posters"
   | "package"
   | "split"
   | "mosaic"
@@ -67,8 +68,31 @@ export const EVENT_MEDIA: EventMedia[] = [
   { key: "p:map", label: "المخيم من الأعلى نهارًا" },
 ];
 
+/** Finished ads, shown whole. Files live in /public/events. */
+export const EVENT_POSTERS: (EventMedia & { altAr: string; altEn: string })[] = [
+  {
+    key: "e:nye-2027-program",
+    label: "إعلان برنامج ليلة راس السنة",
+    altAr: "برنامج ليلة راس السنة 2027: 8:30 استقبال الضيوف وبداية الدي جي، 9:30 عروض فنية، 10:00 العشا، 11:00 رقص وطرب وفعاليات متنوعة، 11:30 توزيع البالونات والعد التنازلي على الشاشة، 12:00 تطيير البالونات وعروض راس السنة، 1:00 العرض الأمريكي. طول الليلة: دربوكة، فوتو بوث، مشروبات، سناكات، وجبات برجر.",
+    altEn: "New Year's Eve 2027 program: 8:30 welcome and DJ, 9:30 live shows, 10:00 dinner, 11:00 dancing and activities, 11:30 balloons and on-screen countdown, 12:00 balloon release and New Year shows, 1:00 the American show. All night: darbuka, photo booth, drinks, snacks and burgers.",
+  },
+  {
+    key: "e:nye-2027-tickets",
+    label: "إعلان تذاكر ليلة راس السنة",
+    altAr: "تذاكر ليلة راس السنة 2027: سيدات 150 ريال للشخص، شباب 249 ريال للشخص، كبلز 300 ريال لشخصين، مجموعة 600 ريال لخمسة أشخاص. الخميس 31 ديسمبر، البداية 8:30 المسا، مخيم الغدير، جدة.",
+    altEn: "New Year's Eve 2027 tickets: women SAR 150, men SAR 249, couples SAR 300 for two, groups SAR 600 for five. Thursday 31 December, 8:30 PM, ALGHDEER Camp, Jeddah.",
+  },
+];
+
+/** What staff can pick for a layout: ads only make sense in the ads layout, photos everywhere else. */
+export const mediaFor = (layout: EventSectionLayout): EventMedia[] =>
+  layout === "posters" ? EVENT_POSTERS : EVENT_MEDIA;
+
+/** Sections that open the page; an event has one of them at most, always first. */
+export const isTopLayout = (layout: EventSectionLayout) => layout === "hero" || layout === "posters";
+
 const MEDIA_KEYS = new Set(EVENT_MEDIA.map((m) => m.key));
-const LAYOUTS: EventSectionLayout[] = ["hero", "package", "split", "mosaic", "night", "wide", "program", "location"];
+const LAYOUTS: EventSectionLayout[] = ["hero", "posters", "package", "split", "mosaic", "night", "wide", "program", "location"];
 
 /** Layouts staff can switch a normal section between. */
 export const SWITCHABLE_LAYOUTS: { id: EventSectionLayout; label: string; maxMedia: number }[] = [
@@ -80,11 +104,13 @@ export const SWITCHABLE_LAYOUTS: { id: EventSectionLayout; label: string; maxMed
 
 export function maxMediaFor(layout: EventSectionLayout): number {
   if (layout === "package" || layout === "program") return 0;
+  if (layout === "posters") return 2;
   return layout === "mosaic" ? 3 : 1;
 }
 
 export function mediaSrc(key: string): { video: boolean; name: string; thumb: string } {
   const name = key.slice(2);
+  if (key.startsWith("e:")) return { video: false, name, thumb: `/events/${name}.jpg` };
   return key.startsWith("v:")
     ? { video: true, name, thumb: `/v2/video/${name}.jpg` }
     : { video: false, name, thumb: `/proposal/${name}.jpg` };
@@ -103,6 +129,16 @@ export const EVENT_BLOCKS: EventBlock[] = [
       layout: "hero",
       titleAr: "", titleEn: "", textAr: "", textEn: "",
       media: ["v:fireworks"],
+    },
+  },
+  {
+    type: "posters",
+    label: "إعلانات مع الحجز",
+    hint: "إعلان أو اثنين، وفورم الحجز بجانبهم على طول",
+    section: {
+      layout: "posters",
+      titleAr: "", titleEn: "", textAr: "", textEn: "",
+      media: ["e:nye-2027-program", "e:nye-2027-tickets"],
     },
   },
   {
@@ -289,7 +325,7 @@ export function sanitizeSections(input: unknown): EventSection[] {
     if (!raw || typeof raw !== "object") return;
     const o = raw as Record<string, unknown>;
     const layout = LAYOUTS.find((l) => l === o.layout);
-    if (!layout || (layout === "hero" && out.some((s) => s.layout === "hero"))) return;
+    if (!layout || (isTopLayout(layout) && out.some((s) => isTopLayout(s.layout)))) return;
     let id = cleanId(o.id, `s${i}`);
     while (seen.has(id)) id = `${id}-${i}`;
     seen.add(id);
@@ -317,12 +353,12 @@ export function sanitizeSections(input: unknown): EventSection[] {
       textAr: clean(o.textAr, 600),
       textEn: clean(o.textEn, 600),
       media: Array.isArray(o.media)
-        ? o.media.filter((m): m is string => typeof m === "string" && MEDIA_KEYS.has(m)).slice(0, maxMediaFor(layout))
+        ? o.media.filter((m): m is string => typeof m === "string" && mediaFor(layout).some((x) => x.key === m)).slice(0, maxMediaFor(layout))
         : [],
       ...(groups ? { groups } : {}),
     });
   });
-  return out.sort((a, b) => Number(b.layout === "hero") - Number(a.layout === "hero"));
+  return out.sort((a, b) => Number(isTopLayout(b.layout)) - Number(isTopLayout(a.layout)));
 }
 
 /** One priced ticket category (e.g. couples = 2 guests for one price). */
@@ -356,31 +392,28 @@ export function sanitizeTicketTypes(input: unknown): EventTicketType[] {
   });
 }
 
-export const DEFAULT_TICKET_TYPES: EventTicketType[] = [
-  { id: "men", labelAr: "شباب", labelEn: "Men", guests: 1, price: 300 },
-  { id: "women", labelAr: "بنات", labelEn: "Women", guests: 1, price: 150 },
-  { id: "couple", labelAr: "كابلز", labelEn: "Couple", guests: 2, price: 400 },
-];
-
-/** Ready-made 31 December event with every activity; staff can edit everything afterwards. */
+/** Ready-made 31 December event: the two ads with booking right beside them. */
 export const DEC31_TEMPLATE = {
   slug: "dec-31-night",
-  titleAr: "ليلة 31 ديسمبر",
-  titleEn: "31 December Night",
-  subtitleAr: "من الكثبان وقت العصر إلى الألعاب النارية",
-  subtitleEn: "From the dunes in the afternoon to the fireworks",
-  descriptionAr: "يوم وليلة في مخيم الغدير: رانجلر وخيل وعشاء على الفحم، ثم دي جي وعرض نار وألعاب نارية.",
-  descriptionEn: "A day and night at ALGHDEER Camp: Wranglers, horses and a charcoal dinner, then a DJ, a fire show and fireworks.",
-  // 4:00 PM Riyadh time
-  eventDate: "2026-12-31T13:00:00.000Z",
+  titleAr: "ليلة راس السنة 2027",
+  titleEn: "New Year's Eve 2027",
+  subtitleAr: "دي جي وعروض فنية وعشا، وتطيير البالونات الساعة 12",
+  subtitleEn: "DJ, live shows and dinner, with the balloon release at midnight",
+  descriptionAr: "استقبال الضيوف 8:30 المسا مع الدي جي، ثم عروض فنية وعشا ورقص وطرب، والعد التنازلي وتطيير البالونات الساعة 12، والختام بالعرض الأمريكي.",
+  descriptionEn: "Doors open at 8:30 PM with the DJ, then live shows, dinner and dancing, the countdown and balloon release at midnight, and the American show to close.",
+  // 8:30 PM Riyadh time
+  eventDate: "2026-12-31T17:30:00.000Z",
   mode: "individual" as const,
   capacity: 0,
   showOnLanding: false,
   showPrice: false,
   isOpen: true,
   autoConfirm: false,
-  ticketTypes: DEFAULT_TICKET_TYPES,
-  sections: starterSections([
-    "hero", "package", "wrangler", "horses", "games", "dinner", "dj", "fireshow", "fireworks", "program", "location",
-  ]),
+  ticketTypes: [
+    { id: "women", labelAr: "بنات", labelEn: "Women", guests: 1, price: 150 },
+    { id: "men", labelAr: "شباب", labelEn: "Men", guests: 1, price: 249 },
+    { id: "couple", labelAr: "كابلز", labelEn: "Couple", guests: 2, price: 300 },
+    { id: "group", labelAr: "جروب", labelEn: "Group", guests: 5, price: 600 },
+  ] as EventTicketType[],
+  sections: starterSections(["posters"]),
 };

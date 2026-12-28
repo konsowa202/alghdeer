@@ -172,7 +172,7 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
   return (
     <div ref={cardRef}>
             {issuedReg && ticketDetails ? (
-              <div className="relative overflow-hidden border-2 border-[#1F1812]/25 bg-[#F4EAD2] shadow-[0_30px_70px_rgba(40,25,10,0.2)]">
+              <div className="ev-ticket relative overflow-hidden border-2 border-[#1F1812]/25 bg-[#F4EAD2] shadow-[0_30px_70px_rgba(40,25,10,0.2)]">
                 {/* Decorative corner notches */}
                 <span className="pointer-events-none absolute -top-3.5 -start-3.5 h-7 w-7 rounded-full bg-[#241B13]" />
                 <span className="pointer-events-none absolute -top-3.5 -end-3.5 h-7 w-7 rounded-full bg-[#241B13]" />
