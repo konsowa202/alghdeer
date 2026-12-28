@@ -257,10 +257,10 @@ export default function EventsCampaignPanel() {
 
   const filteredRegistrations = useMemo(() => {
     return campaignRegistrations.filter((reg) => {
+      // People who saw the price and left are not registrations: they show only under their own tab.
+      if (Boolean(reg.isLead) !== (statusFilter === "lead")) return false;
       if (statusFilter === "lead") {
-        if (!reg.isLead) return false;
-      } else if (statusFilter === "pending" && reg.isLead) {
-        return false;
+        // Every lead passes; the search below still applies.
       } else if (statusFilter === "checked_in") {
         if (reg.checkedInCount <= 0) return false;
       } else if (statusFilter !== "all" && reg.status !== statusFilter) {
@@ -1084,10 +1084,10 @@ export default function EventsCampaignPanel() {
                       [
                         ["all", "الكل"],
                         ["pending", "قيد المراجعة"],
-                        ["lead", `شاف السعر ولم يؤكد (${selectedCampaign.leadCount})`],
                         ["confirmed", "مؤكد"],
                         ["checked_in", "دخل البوابة"],
                         ["cancelled", "ملغى"],
+                        ["lead", `شاف السعر ولم يؤكد (${selectedCampaign.leadCount})`],
                       ] as const
                     ).map(([key, label]) => (
                       <button
