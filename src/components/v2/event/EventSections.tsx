@@ -10,7 +10,6 @@ import { Photo, Reveal, useL, Video } from "../kit";
 import { WA } from "../Top";
 import { formatEventDay, formatEventTime } from "@/lib/format-date";
 import Posters from "./Posters";
-import Balloons from "./Balloons";
 
 /** What a section needs to know about its event (the builder passes unsaved values). */
 export type EventInfo = {
@@ -70,7 +69,6 @@ export default function EventSectionView({ section: s, info, index, booking }: {
       if (s.layout === "posters") {
         return (
           <section id="top" className="v2-night ev-posters">
-            <Balloons />
             <div className={`v2-wrap ev-posters-grid ${s.media.length === 1 ? "is-single" : ""}`}>
               <div className="ev-posters-head">
                 <h1 className="ev-hero-title">{name}</h1>

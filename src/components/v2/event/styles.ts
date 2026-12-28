@@ -18,11 +18,6 @@ export const EVENT_CSS = `
 /* ads with booking beside them */
 .ev-posters{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(#050818,#0b1138 55%,#16206a 130%);color:#fff}
 .ev-posters{padding-block:88px 3rem}
-.ev-balloons{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
-.ev-balloons svg{position:absolute;margin-inline-start:-1rem;opacity:.85;animation:ev-float 9s ease-in-out infinite}
-@keyframes ev-float{50%{transform:translateY(-16px) rotate(2deg)}}
-@media(max-width:767px){.ev-balloons svg{opacity:.35}}
-@media(prefers-reduced-motion:reduce){.ev-balloons svg{animation:none}}
 
 .ev-posters-grid{display:grid;gap:2.25rem}
 .ev-posters-row{display:flex;gap:.9rem;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-1.25rem;padding-inline:1.25rem;scroll-padding-inline:1.25rem;scrollbar-width:none}
