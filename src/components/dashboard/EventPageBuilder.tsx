@@ -2,16 +2,17 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowUp, Check, Copy, ExternalLink, GripVertical, Layers, Play, Plus, Settings2, Tag, Trash2, X,
+  ArrowDown, ArrowUp, Copy, ExternalLink, GripVertical, Layers, Plus, Settings2, Tag, Trash2, X,
 } from "lucide-react";
 import {
   EVENT_BLOCKS, SWITCHABLE_LAYOUTS, isTopLayout, maxMediaFor, mediaFor, mediaSrc, newSection, starterSections,
-  type EventMedia, type EventSection, type EventSectionGroup, type EventTicketType,
+  type EventSection, type EventSectionGroup, type EventTicketType,
 } from "@/lib/event-sections";
 import type { EventCampaign } from "@/lib/events-types";
 import EventSectionView from "@/components/v2/event/EventSections";
 import { EVENT_CSS } from "@/components/v2/event/styles";
 import { V2_CSS } from "@/components/v2/styles";
+import EventMediaPicker, { useEventUploads } from "./EventMediaPicker";
 import DateTimeField from "./DateTimeField";
 import { isoToRiyadhLocal, riyadhLocalToIso } from "@/lib/format-date";
 
@@ -56,41 +57,6 @@ function LinesField({ label, value, onChange, dir }: { label: string; value: str
   );
 }
 
-function MediaPicker({ options, selected, max, used, onChange }: { options: EventMedia[]; selected: string[]; max: number; used: Set<string>; onChange: (v: string[]) => void }) {
-  return (
-    <div className="grid grid-cols-3 gap-2">
-      {options.map((m) => {
-        const at = selected.indexOf(m.key);
-        const on = at >= 0;
-        return (
-          <button
-            key={m.key}
-            type="button"
-            title={m.label}
-            aria-label={m.label}
-            aria-pressed={on}
-            onClick={() =>
-              onChange(on ? selected.filter((k) => k !== m.key) : max === 1 ? [m.key] : [...selected, m.key].slice(-max))
-            }
-            className={`relative ${m.key.startsWith("e:") ? "aspect-[9/16]" : "aspect-[4/3]"} overflow-hidden rounded-lg border-2 ${on ? "border-[#cba135]" : "border-transparent hover:border-white/40"}`}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={mediaSrc(m.key).thumb} alt="" loading="lazy" className="h-full w-full object-cover" />
-            {m.video ? <Play size={14} className="absolute bottom-1.5 left-1.5 fill-white text-white drop-shadow" /> : null}
-            {on ? (
-              <span className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-[#cba135] text-[11px] font-black text-black">
-                {max > 1 ? at + 1 : <Check size={12} strokeWidth={3} />}
-              </span>
-            ) : used.has(m.key) ? (
-              <span className="absolute inset-x-0 bottom-0 bg-black/70 py-0.5 text-center text-[10px] font-bold text-white">مستخدمة</span>
-            ) : null}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 /** Full-screen drag-and-drop editor for an event's landing page and its ticket prices. */
 export default function EventPageBuilder({
   campaign,
@@ -115,6 +81,7 @@ export default function EventPageBuilder({
   const [priceNote, setPriceNote] = useState(campaign.priceNoteAr ?? "");
   const [selectedId, setSelectedId] = useState("");
   const [tab, setTab] = useState<Tab>("sections");
+  const uploads = useEventUploads();
   const [mobilePreview, setMobilePreview] = useState(false);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
@@ -494,7 +461,7 @@ export default function EventPageBuilder({
                         <Field label="Title (English)"><input dir="ltr" value={g.titleEn} onChange={(e) => patchGroup(g.id, { titleEn: e.target.value })} className={INPUT} /></Field>
                         <LinesField label="Items (English)" dir="ltr" value={g.itemsEn} onChange={(v) => patchGroup(g.id, { itemsEn: v })} />
                         {selected.layout === "package" ? (
-                          <MediaPicker options={mediaFor("package")} selected={g.media ? [g.media] : []} max={1} used={used} onChange={(v) => patchGroup(g.id, { media: v[0] })} />
+                          <EventMediaPicker uploads={uploads} options={mediaFor("package")} selected={g.media ? [g.media] : []} max={1} used={used} onChange={(v) => patchGroup(g.id, { media: v[0] })} />
                         ) : null}
                         <button type="button" onClick={() => patch({ groups: selected.groups!.filter((x) => x.id !== g.id) })} className="inline-flex items-center gap-1 text-xs font-bold text-red-300"><Trash2 size={13} /> حذف «{g.titleAr || "المجموعة"}»</button>
                       </div>
@@ -509,7 +476,7 @@ export default function EventPageBuilder({
                       <span className="mb-1.5 block text-xs font-bold text-white/65">
                         {maxMediaFor(selected.layout) > 1 ? selected.layout === "posters" ? "الإعلانات (حتى 2)" : "الصور والفيديو (حتى 3، الأولى هي الكبيرة)" : "الصورة أو الفيديو"}
                       </span>
-                      <MediaPicker options={mediaFor(selected.layout)} selected={selected.media} max={maxMediaFor(selected.layout)} used={used} onChange={(media) => patch({ media })} />
+                      <EventMediaPicker uploads={uploads} tall={selected.layout === "posters"} options={mediaFor(selected.layout)} selected={selected.media} max={maxMediaFor(selected.layout)} used={used} onChange={(media) => patch({ media })} />
                     </div>
                   ) : null}
 

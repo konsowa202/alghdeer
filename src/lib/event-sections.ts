@@ -80,6 +80,9 @@ export const EVENT_POSTERS: (EventMedia & { file: string; altAr: string; altEn: 
   },
 ];
 
+/** Pictures staff uploaded from the dashboard, usable in any layout. */
+export const isUpload = (key: string) => /^u:[a-f0-9]{16}$/.test(key);
+
 /** What staff can pick for a layout: ads only make sense in the ads layout, photos everywhere else. */
 export const mediaFor = (layout: EventSectionLayout): EventMedia[] =>
   layout === "posters" ? EVENT_POSTERS : EVENT_MEDIA;
@@ -106,6 +109,7 @@ export function maxMediaFor(layout: EventSectionLayout): number {
 
 export function mediaSrc(key: string): { video: boolean; name: string; thumb: string } {
   const name = key.slice(2);
+  if (isUpload(key)) return { video: false, name, thumb: `/event-media/${name}` };
   if (key.startsWith("e:")) return { video: false, name, thumb: `/events/${EVENT_POSTERS.find((p) => p.key === key)?.file ?? name}.jpg` };
   return key.startsWith("v:")
     ? { video: true, name, thumb: `/v2/video/${name}.jpg` }
@@ -329,7 +333,7 @@ export function sanitizeSections(input: unknown): EventSection[] {
       ? o.groups.slice(0, 12).flatMap((g, gi) => {
           if (!g || typeof g !== "object") return [];
           const q = g as Record<string, unknown>;
-          const media = typeof q.media === "string" && MEDIA_KEYS.has(q.media) ? q.media : undefined;
+          const media = typeof q.media === "string" && (MEDIA_KEYS.has(q.media) || isUpload(q.media)) ? q.media : undefined;
           return [{
             id: cleanId(q.id, `g${gi}`),
             titleAr: clean(q.titleAr, 60),
@@ -349,7 +353,7 @@ export function sanitizeSections(input: unknown): EventSection[] {
       textAr: clean(o.textAr, 600),
       textEn: clean(o.textEn, 600),
       media: Array.isArray(o.media)
-        ? o.media.filter((m): m is string => typeof m === "string" && mediaFor(layout).some((x) => x.key === m)).slice(0, maxMediaFor(layout))
+        ? o.media.filter((m): m is string => typeof m === "string" && (isUpload(m) || mediaFor(layout).some((x) => x.key === m))).slice(0, maxMediaFor(layout))
         : [],
       ...(groups ? { groups } : {}),
     });

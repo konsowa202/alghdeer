@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Check, Minus, Plus, Ticket } from "lucide-react"
 import { MAX_TICKETS_PER_TYPE, type EventTicketLine } from "@/lib/event-sections";
 import type { EventRegistrationRecord, PublicEventCampaign } from "@/lib/events-types";
 import { useL } from "../kit";
+import { PolicyNote } from "../PolicyLinks";
 import EventFields from "./EventFields";
 
 type Quote = { id: string; token: string; guests: number; price: number; lines: EventTicketLine[] };
@@ -198,6 +199,7 @@ export default function TierRegister({
               {L("بعد إرسال الطلب نؤكد لك على الواتساب خلال 24 ساعة.", "Once you send the request we confirm on WhatsApp within 24 hours.")}
             </p>
           ) : null}
+          <PolicyNote className="mt-2" />
         </>
       ) : null}
 

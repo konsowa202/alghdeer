@@ -1,3 +1,4 @@
+import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { getStaffContext } from "@/lib/staff-session";
 import {
@@ -9,6 +10,12 @@ import {
   type SaveEventCampaignInput,
 } from "@/lib/events-store";
 import { isSameOriginRequest } from "@/lib/request-guard";
+
+/** Dashboard changes show on the home page at once instead of after its one-minute refresh. */
+function refreshHome() {
+  revalidateTag("home-events");
+  revalidatePath("/");
+}
 
 type RouteContext = { params: { slug: string } | Promise<{ slug: string }> };
 
@@ -71,6 +78,7 @@ export async function PATCH(req: Request, context: RouteContext) {
       titleAr: body.titleAr ?? existing.titleAr,
     };
     const campaign = await saveEventCampaign(merged, staff.accessToken);
+    refreshHome();
     return NextResponse.json({ ok: true, campaign });
   } catch (error) {
     const message = error instanceof Error ? error.message : "تعذر تحديث الفعالية.";
@@ -89,6 +97,7 @@ export async function DELETE(req: Request, context: RouteContext) {
     if (!deleted) {
       return NextResponse.json({ error: "الفعالية غير موجودة." }, { status: 404 });
     }
+    refreshHome();
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("[events] delete error:", error);

@@ -17,6 +17,7 @@ import {
   FileSpreadsheet,
   Globe,
   LayoutTemplate,
+  Megaphone,
   Lock,
   MessageCircle,
   Phone,
@@ -55,6 +56,7 @@ import { isoToRiyadhLocal, riyadhLocalToIso } from "@/lib/format-date";
 import { formatCreated, formatWhen, StatusBadge, telHref, waHref } from "./booking-shared";
 import { DEC31_TEMPLATE } from "@/lib/event-sections";
 import EventPageBuilder from "./EventPageBuilder";
+import HomeAdEditor from "./HomeAdEditor";
 import GoogleSheetsSyncModal from "./GoogleSheetsSyncModal";
 import TicketPassModal from "./TicketPassModal";
 import WhatsAppBroadcastModal from "./WhatsAppBroadcastModal";
@@ -195,6 +197,8 @@ export default function EventsCampaignPanel() {
   const [draft, setDraft] = useState<EditorDraft>(() => makeEmptyDraft());
   const [builderSlug, setBuilderSlug] = useState("");
   const builderCampaign = campaigns.find((c) => c.slug === builderSlug);
+  const [adSlug, setAdSlug] = useState("");
+  const adCampaign = campaigns.find((c) => c.slug === adSlug);
   const [creatingTemplate, setCreatingTemplate] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftError, setDraftError] = useState("");
@@ -943,6 +947,14 @@ export default function EventsCampaignPanel() {
                     </button>
                     <button
                       type="button"
+                      onClick={() => setAdSlug(selectedCampaign.slug)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#cba135]/50 bg-[#cba135]/15 px-3 py-2 text-xs font-black text-[#e5c979] hover:bg-[#cba135]/25"
+                    >
+                      <Megaphone size={14} />
+                      إعلان الرئيسية
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => openEditModal(selectedCampaign)}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[#cba135]/35 bg-[#cba135]/10 px-3 py-2 text-xs font-bold text-[#e5c979] hover:bg-[#cba135]/20"
                     >
@@ -1336,6 +1348,10 @@ export default function EventsCampaignPanel() {
           onClose={() => setBuilderSlug("")}
           onSaved={loadData}
         />
+      ) : null}
+
+      {adCampaign ? (
+        <HomeAdEditor key={`ad-${adCampaign.slug}`} campaign={adCampaign} onClose={() => setAdSlug("")} onSaved={loadData} />
       ) : null}
 
       {/* CAMPAIGN BUILDER MODAL */}

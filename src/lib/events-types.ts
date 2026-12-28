@@ -1,5 +1,6 @@
 import type { BookingStatus } from "./bookings-types";
 import type { EventSection, EventTicketType } from "./event-sections";
+import type { EventHomeAd } from "./home-ad";
 
 export type EventAttendanceMode = "individual" | "group";
 
@@ -72,6 +73,8 @@ export type EventCampaign = {
   sections: EventSection[];
   /** Priced categories; when present they replace pricePerPerson and the price is shown last. */
   ticketTypes: EventTicketType[];
+  /** The home page ad; missing until staff change it. */
+  homeAd?: EventHomeAd;
   createdAt: string;
   updatedAt: string;
 };

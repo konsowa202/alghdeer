@@ -7,13 +7,13 @@ import { EVENT_POSTERS, mediaSrc } from "@/lib/event-sections";
 import { useL } from "../kit";
 
 /** Event ads shown whole, side by side (a swipe row on phones). Tapping one opens it full size. */
-export default function Posters({ media }: { media: string[] }) {
+export default function Posters({ media, title }: { media: string[]; title: string }) {
   const { ar, L } = useL();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState("");
   const alt = (key: string) => {
     const p = EVENT_POSTERS.find((x) => x.key === key);
-    return (ar ? p?.altAr : p?.altEn) ?? "";
+    return (ar ? p?.altAr : p?.altEn) ?? title;
   };
   return (
     <>

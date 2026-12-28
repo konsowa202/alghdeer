@@ -23,6 +23,7 @@ import { buildTicketQrPayload } from "@/lib/ticket-qr";
 import { trackContactClick } from "@/lib/analytics";
 import type { EventRegistrationRecord, PublicEventCampaign } from "@/lib/events-types";
 import { Band, useL } from "../kit";
+import { PolicyNote } from "../PolicyLinks";
 import { WA } from "../Top";
 import EventFields from "./EventFields";
 import TierRegister from "./TierRegister";
@@ -598,12 +599,15 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
                         ) : null}
 
                         <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                          <div>
                           <p className="v2-small">
                             {L(
                               "بياناتك محفوظة بسرية تامة وتُستخدم لتنظيم دخولك وإصدار التذكرة فقط.",
                               "Your details are kept private and used solely for event entry and pass issuance."
                             )}
                           </p>
+                          <PolicyNote className="mt-1" />
+                          </div>
 
                           <button
                             type="submit"

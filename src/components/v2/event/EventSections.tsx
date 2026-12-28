@@ -28,7 +28,7 @@ function Media({ id, alt, className = "", sizes, priority }: { id?: string; alt:
   return m.video ? (
     <div className={`v2-photo v2-photo-round ${className}`}><Video name={m.name} label={alt} /></div>
   ) : (
-    <Photo src={m.name} alt={alt} className={className} sizes={sizes} priority={priority} strength={4} />
+    <Photo src={m.thumb} alt={alt} className={className} sizes={sizes} priority={priority} strength={4} />
   );
 }
 
@@ -74,7 +74,7 @@ export default function EventSectionView({ section: s, info, index, booking }: {
                 <h1 className="ev-hero-title">{name}</h1>
                 {facts}
               </div>
-              <Posters media={s.media} />
+              <Posters media={s.media} title={pick(info.titleAr, info.titleEn)} />
               {booking}
             </div>
           </section>

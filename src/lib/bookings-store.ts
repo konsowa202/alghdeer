@@ -213,11 +213,11 @@ export async function listBookings(
   options?: { includeEvents?: boolean; draftsOnly?: boolean }
 ): Promise<BookingRecord[]> {
   const includeEvents = options?.includeEvents !== false;
-  const response = await databaseRequest("?select=*&order=created_at.desc", {}, staffAccessToken);
+  const response = await databaseRequest("?select=*&id=not.like.EVTIMG-*&order=created_at.desc", {}, staffAccessToken);
   const rows = (await response.json()) as DatabaseBooking[];
   return rows
     .filter((row) => {
-      if (row.id.startsWith("EVTCFG-") || row.id.startsWith("PRICECFG-")) return false;
+      if (row.id.startsWith("EVTCFG-") || row.id.startsWith("PRICECFG-") || row.id.startsWith("EVTIMG-")) return false;
       const draft = isDraftArchived(row.history);
       if (options?.draftsOnly) return draft;
       if (draft) return false;

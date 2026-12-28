@@ -20,6 +20,7 @@ import type { PublicEventCampaign } from "@/lib/events-types";
 import { useL } from "./kit";
 import RegisterCard, { formatEventDate } from "./event/RegisterCard";
 import { EVENT_CSS } from "./event/styles";
+import { PolicyLinks } from "./PolicyLinks";
 import { V2_CSS } from "./styles";
 import { WA } from "./Top";
 
@@ -154,6 +155,7 @@ export default function EventRegistrationView({
         <footer className="border-t border-[rgba(140,106,28,0.22)] py-6 text-center">
           <div className="v2-wrap flex flex-wrap items-center justify-between gap-3 text-xs text-[#5C4A36]">
             <span>© {new Date().getFullYear()} ALGHDEER camp</span>
+            <span className="flex flex-wrap gap-x-5 gap-y-1"><PolicyLinks /></span>
             <a
               href={WA}
               target="_blank"

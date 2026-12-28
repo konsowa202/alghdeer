@@ -21,6 +21,8 @@ import {
   type PublicEventCampaign,
 } from "./events-types";
 
+import { sanitizeHomeAd, type EventHomeAd } from "./home-ad";
+
 const CONFIG_PREFIX = "EVTCFG-";
 const SEED_SENTINEL_ID = "EVTCFG-__SEEDED__";
 const REG_PREFIX = "EVT-";
@@ -79,7 +81,7 @@ function dbConfig(staffAccessToken?: string) {
   };
 }
 
-async function dbRequest(
+export async function dbRequest(
   path: string,
   init: RequestInit = {},
   staffAccessToken?: string
@@ -216,6 +218,7 @@ function parseConfigRow(row: DatabaseRow): EventCampaign | null {
     fields: sanitizeFieldConfigs(cfg.fields),
     sections: sanitizeSections(cfg.sections),
     ticketTypes: sanitizeTicketTypes(cfg.ticketTypes),
+    ...(cfg.homeAd ? { homeAd: sanitizeHomeAd(cfg.homeAd) } : {}),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at || row.created_at).toISOString(),
   };
@@ -592,6 +595,7 @@ export type SaveEventCampaignInput = {
   fields?: EventFieldConfig[];
   sections?: EventSection[];
   ticketTypes?: EventTicketType[];
+  homeAd?: EventHomeAd;
 };
 
 export async function saveEventCampaign(
@@ -663,6 +667,7 @@ export async function saveEventCampaign(
     fields: input.fields ? sanitizeFieldConfigs(input.fields) : existing?.fields || cloneDefaultFields(),
     sections: sanitizeSections(input.sections ?? existing?.sections),
     ticketTypes: sanitizeTicketTypes(input.ticketTypes ?? existing?.ticketTypes),
+    ...(input.homeAd ?? existing?.homeAd ? { homeAd: sanitizeHomeAd(input.homeAd ?? existing?.homeAd) } : {}),
     createdAt: existing?.createdAt || now,
     updatedAt: now,
   };

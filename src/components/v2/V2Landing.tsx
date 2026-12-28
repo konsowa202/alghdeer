@@ -7,7 +7,8 @@ import { Hero, Manifesto, Nav, Ticker } from "./Top";
 import Cinema from "./Cinema";
 import Finale from "./Finale";
 import UpcomingEvents from "./UpcomingEvents";
-import { EVENT_AD_CSS, EventAdBanner, EventAdBar, type FeaturedEvent } from "./EventAd";
+import type { FeaturedEvent } from "@/lib/home-ad";
+import { EVENT_AD_CSS, EventAdBanner, EventAdBar } from "./EventAd";
 import Evening from "./Evening";
 import { MapExplorer, NumbersBand } from "./Camp";
 import { Occasions } from "./Life";
@@ -19,14 +20,14 @@ export default function V2Landing({ featured }: { featured?: FeaturedEvent }) {
   return (
     <MotionConfig reducedMotion="user">
       <style dangerouslySetInnerHTML={{ __html: V2_CSS + (featured ? EVENT_AD_CSS : "") }} />
-      <div className={featured ? "v2 has-ad" : "v2"} dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
-        <Nav ad={featured ? <EventAdBar event={featured} /> : null} />
+      <div className={featured?.bar ? "v2 has-ad" : "v2"} dir={lang === "ar" ? "rtl" : "ltr"} lang={lang}>
+        <Nav ad={featured?.bar ? <EventAdBar event={featured} /> : null} />
         <main>
           <Hero />
-          {featured ? <EventAdBanner event={featured} /> : null}
+          {featured?.banner ? <EventAdBanner event={featured} /> : null}
           <Clients />
           <Finale />
-          <UpcomingEvents except={featured?.slug} />
+          <UpcomingEvents except={featured?.banner ? featured.slug : undefined} />
           <Manifesto />
           <Ticker />
           <Evening />

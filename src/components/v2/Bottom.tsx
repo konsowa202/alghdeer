@@ -8,6 +8,7 @@ import ContactBookingForm from "@/components/ContactBookingForm";
 import TikTokIcon from "@/components/icons/TikTokIcon";
 import { trackContactClick } from "@/lib/analytics";
 import { Band, Heading, Reveal, useL } from "./kit";
+import { PolicyLinks } from "./PolicyLinks";
 import { WA } from "./Top";
 
 export function Clients() {
@@ -89,6 +90,7 @@ export function Foot() {
       </div>
       <div className="v2-wrap flex flex-wrap items-center justify-between gap-3 border-t border-[rgba(140,106,28,.25)] py-6 pb-16">
         <p className="v2-small">© {ar ? new Intl.NumberFormat("ar-SA-u-nu-arab", { useGrouping: false }).format(year) : year} ALGHDEER camp</p>
+        <p className="flex flex-wrap gap-x-5 gap-y-1"><PolicyLinks /></p>
         <a href="/dashboard/login" className="v2-small opacity-50 hover:opacity-100">{L("دخول الفريق", "Staff")}</a>
       </div>
       <Band className="absolute inset-x-0 bottom-0" />

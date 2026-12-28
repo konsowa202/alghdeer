@@ -8,6 +8,7 @@ import { MessageCircle } from "lucide-react";
 import { trackContactClick } from "@/lib/analytics";
 import type { PublicEventCampaign } from "@/lib/events-types";
 import { useL } from "../kit";
+import { PolicyLinks } from "../PolicyLinks";
 import { V2_CSS } from "../styles";
 import { WA } from "../Top";
 import EventSectionView from "./EventSections";
@@ -72,6 +73,7 @@ export default function EventLandingView({ event }: { event: PublicEventCampaign
         <footer className="ev-foot v2-paper border-t border-[rgba(140,106,28,0.22)] py-6">
           <div className="v2-wrap flex flex-wrap items-center justify-between gap-3 text-sm text-[#5C4A36]">
             <span>© {new Date().getFullYear()} ALGHDEER camp</span>
+            <span className="flex flex-wrap gap-x-5 gap-y-1"><PolicyLinks /></span>
             <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => trackContactClick("whatsapp")} className="inline-flex items-center gap-1.5 font-bold text-[#1F1812] hover:text-[#B5382A]">
               <MessageCircle size={15} /> <span dir="ltr">+966594322226</span>
             </a>
