@@ -69,9 +69,11 @@ export const EVENT_MEDIA: EventMedia[] = [
 ];
 
 /** Finished ads, shown whole. Files live in /public/events. */
-export const EVENT_POSTERS: (EventMedia & { altAr: string; altEn: string })[] = [
+export const EVENT_POSTERS: (EventMedia & { file: string; altAr: string; altEn: string })[] = [
   {
     key: "e:nye-2027",
+    // A changed picture gets a new file name so nobody keeps seeing the cached old one.
+    file: "nye-2027-830",
     label: "إعلان ليلة راس السنة 2027",
     altAr: "ليلة راس السنة 2027 في مخيم الغدير، جدة. الخميس 31 ديسمبر، ليلة وحدة بس. الكل يلبس أبيض. دي جي، دربوكة، عروض فنية، رقص وطرب، العشا، وجبات برجر، سناكات، مشروبات، فوتو بوث، العد التنازلي، عروض راس السنة وتطيير البالونات.",
     altEn: "New Year's Eve 2027 at ALGHDEER Camp, Jeddah. Thursday 31 December, one night only. Everyone wears white. DJ, darbuka, live shows, dancing, dinner, burgers, snacks, drinks, photo booth, countdown, New Year shows and a balloon release.",
@@ -104,7 +106,7 @@ export function maxMediaFor(layout: EventSectionLayout): number {
 
 export function mediaSrc(key: string): { video: boolean; name: string; thumb: string } {
   const name = key.slice(2);
-  if (key.startsWith("e:")) return { video: false, name, thumb: `/events/${name}.jpg` };
+  if (key.startsWith("e:")) return { video: false, name, thumb: `/events/${EVENT_POSTERS.find((p) => p.key === key)?.file ?? name}.jpg` };
   return key.startsWith("v:")
     ? { video: true, name, thumb: `/v2/video/${name}.jpg` }
     : { video: false, name, thumb: `/proposal/${name}.jpg` };
@@ -398,10 +400,10 @@ export const DEC31_TEMPLATE = {
   titleEn: "New Year's Eve 2027",
   subtitleAr: "دي جي وعروض فنية وعشا، وتطيير البالونات الساعة 12",
   subtitleEn: "DJ, live shows and dinner, with the balloon release at midnight",
-  descriptionAr: "استقبال الضيوف 8:00 المسا مع الدي جي، ثم عروض فنية وعشا ورقص وطرب، والعد التنازلي وتطيير البالونات الساعة 12، والختام بالعرض الأمريكي.",
-  descriptionEn: "Doors open at 8:00 PM with the DJ, then live shows, dinner and dancing, the countdown and balloon release at midnight, and the American show to close.",
-  // 8:00 PM Riyadh time
-  eventDate: "2026-12-31T17:00:00.000Z",
+  descriptionAr: "استقبال الضيوف 8:30 المسا مع الدي جي، ثم عروض فنية وعشا ورقص وطرب، والعد التنازلي وتطيير البالونات الساعة 12، والختام بالعرض الأمريكي.",
+  descriptionEn: "Doors open at 8:30 PM with the DJ, then live shows, dinner and dancing, the countdown and balloon release at midnight, and the American show to close.",
+  // 8:30 PM Riyadh time
+  eventDate: "2026-12-31T17:30:00.000Z",
   mode: "individual" as const,
   capacity: 0,
   showOnLanding: false,
