@@ -3,7 +3,7 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { MessageCircle, Phone } from "lucide-react";
+import { Mail, MessageCircle, Phone } from "lucide-react";
 import { trackContactClick } from "@/lib/analytics";
 import { Foot } from "./Bottom";
 import { useL } from "./kit";
@@ -114,6 +114,7 @@ export default function PolicyView({ kind }: { kind: PolicyKind }) {
                   <p className="po-contact">
                     <a href={WA} target="_blank" rel="noopener noreferrer" onClick={() => trackContactClick("whatsapp")} className="v2-btn v2-btn-ember h-12 px-6"><MessageCircle size={18} /> {L("واتساب", "WhatsApp")}</a>
                     <a href="tel:+966594322226" onClick={() => trackContactClick("phone")} className="v2-btn v2-btn-ghost h-12 px-6"><Phone size={18} /> <span dir="ltr">+966594322226</span></a>
+                    <a href="mailto:alghdeercamp@gmail.com" className="v2-btn v2-btn-ghost h-12 px-6"><Mail size={18} /> <span dir="ltr">alghdeercamp@gmail.com</span></a>
                   </p>
                   <Link href={`/${other}`} className="po-other">{ar ? PAGES[other].ar : PAGES[other].en}</Link>
                 </div>
