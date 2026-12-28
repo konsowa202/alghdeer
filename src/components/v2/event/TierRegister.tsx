@@ -9,7 +9,7 @@ import EventFields from "./EventFields";
 
 type Quote = { id: string; token: string; guests: number; price: number; lines: EventTicketLine[] };
 
-/** Details, then how many tickets of each type, then the price: the price is only fetched once the details are saved. */
+/** Details, then how many tickets of each type, then the review. Unless staff show prices, the price is only fetched once the details are saved. */
 export default function TierRegister({
   event,
   onIssued,
@@ -45,6 +45,8 @@ export default function TierRegister({
 
   const tickets = event.ticketTypes.reduce((sum, t) => sum + (counts[t.id] ?? 0), 0);
   const guests = event.ticketTypes.reduce((sum, t) => sum + (counts[t.id] ?? 0) * t.guests, 0);
+  const priced = event.ticketTypes.every((t) => t.price !== undefined);
+  const total = event.ticketTypes.reduce((sum, t) => sum + (counts[t.id] ?? 0) * (t.price ?? 0), 0);
   const change = (id: string, by: number) => {
     setError("");
     setCounts((c) => ({ ...c, [id]: Math.max(0, Math.min(MAX_TICKETS_PER_TYPE, (c[id] ?? 0) + by)) }));
@@ -101,7 +103,7 @@ export default function TierRegister({
     if (data?.registration) onIssued(data.registration);
   }
 
-  const steps = [L("بياناتك", "Your details"), L("التذاكر", "Tickets"), L("السعر والتأكيد", "Price & confirm")];
+  const steps = [L("بياناتك", "Your details"), L("التذاكر", "Tickets"), priced ? L("المراجعة", "Review") : L("السعر والتأكيد", "Price & confirm")];
   const titles = [
     L("سجّل بياناتك", "Your details"),
     L("اختر تذاكرك", "Choose your tickets"),
@@ -127,9 +129,18 @@ export default function TierRegister({
       {error ? <p role="alert" className="ev-error">{error}</p> : null}
 
       {step === 0 ? (
+        <>
+        {priced ? (
+          <ul className="ev-prices" aria-label={L("أسعار التذاكر", "Ticket prices")}>
+            {event.ticketTypes.map((t) => (
+              <li key={t.id}><span>{ar ? t.labelAr : t.labelEn}</span><b>{money(t.price ?? 0)}</b></li>
+            ))}
+          </ul>
+        ) : null}
         <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
           <EventFields fields={event.fields.filter((f) => f.enabled)} answers={answers} setAnswers={setAnswers} />
         </div>
+        </>
       ) : null}
 
       {step === 1 ? (
@@ -142,7 +153,7 @@ export default function TierRegister({
                 <li key={t.id} className={`ev-type ${count > 0 ? "is-on" : ""}`}>
                   <span>
                     <span className="ev-type-name">{label}</span>
-                    <span className="v2-small">{guestsText(t.guests)}</span>
+                    <span className="v2-small">{t.price !== undefined ? <b>{money(t.price)}</b> : null}{guestsText(t.guests)}</span>
                   </span>
                   <span className="ev-count" role="group" aria-label={label}>
                     <button type="button" onClick={() => change(t.id, -1)} disabled={count === 0} aria-label={L(`إنقاص تذاكر ${label}`, `Fewer ${label} tickets`)}><Minus size={18} strokeWidth={2.5} /></button>
@@ -154,10 +165,14 @@ export default function TierRegister({
             })}
           </ul>
           <p className="ev-sum" aria-live="polite">
+            {tickets > 0 && priced ? <b>{money(total)}</b> : null}
             {tickets > 0 ? L(`${ticketsText(tickets)}، ${guestsText(guests)}`, `${ticketsText(tickets)}, ${guestsText(guests)}`) : L("ما اخترت تذاكر بعد", "No tickets yet")}
           </p>
           <p className="v2-small mt-5">
-            {L(
+            {priced ? L(
+              "عند المتابعة نحفظ بياناتك ليتواصل معك فريق الغدير. لا يُحجز مقعدك إلا بعد إرسال الطلب.",
+              "When you continue we save your details so our team can follow up. No seat is booked until you send the request.",
+            ) : L(
               "عند عرض السعر نحفظ بياناتك ليتابع معك فريق الغدير. لا يُحجز مقعدك إلا بعد إرسال الطلب.",
               "When we show the price we save your details so our team can follow up. No seat is booked until you send the request.",
             )}
@@ -191,7 +206,7 @@ export default function TierRegister({
           {step === 2 ? <Ticket size={18} /> : null}
           {busy
             ? L("لحظة...", "One moment...")
-            : [L("التالي", "Next"), L("اعرض السعر", "Show the price"), L("أرسل الطلب", "Send request")][step]}
+            : [L("التالي", "Next"), priced ? L("التالي", "Next") : L("اعرض السعر", "Show the price"), L("أرسل الطلب", "Send request")][step]}
           {step < 2 && !busy ? <Next size={18} /> : null}
         </button>
         {step > 0 ? (

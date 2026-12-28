@@ -526,7 +526,9 @@ export default function EventPageBuilder({
             {tab === "tickets" ? (
               <div className="space-y-4">
                 <p className="text-xs leading-6 text-white/60">
-                  الزائر يسجل بياناته ويختار النوع أولًا، والسعر يظهر له في آخر خطوة. السعر لا يظهر في أي مكان آخر بالصفحة.
+                  {campaign.showPrice
+                    ? "الأسعار ظاهرة للزائر من أول الصفحة. لإخفائها اضغط «إخفاء السعر» من قائمة الفعاليات."
+                    : "الأسعار مخفية حتى آخر خطوة. لإظهارها من أول الصفحة اضغط «إظهار السعر» من قائمة الفعاليات."}
                 </p>
                 {tickets.map((t, i) => (
                   <div key={t.id} className="space-y-3 rounded-xl border border-white/10 bg-black/25 p-3">

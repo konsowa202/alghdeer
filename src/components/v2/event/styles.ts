@@ -177,6 +177,14 @@ export const EVENT_CSS = `
 .ev-count button:disabled{opacity:.3}
 .ev-count button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .ev-count output{min-width:2.4rem;text-align:center;font-weight:900;font-size:1.35rem;font-variant-numeric:tabular-nums}
+.ev-prices{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:1.25rem 0 0!important}
+.ev-prices li{display:flex;flex-direction:column;gap:.1rem;padding:.6rem .5rem;border-radius:14px;border:1.5px solid rgba(140,106,28,.3);text-align:center;font-weight:700;font-size:.95rem}
+.ev-prices b{font-weight:900;font-size:1.25rem;color:var(--ember)}
+@media(min-width:640px){.ev-prices{grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr))}}
+.ev-posters .ev-prices li{border-color:var(--line);background:#f3f6ff}
+.ev-type .v2-small{display:block}
+.ev-type .v2-small b{display:block;font-weight:900;font-size:1.05rem;color:var(--ember)}
+.ev-sum b{font-weight:900;font-size:1.5rem;color:var(--ember);margin-inline-end:.75rem}
 .ev-sum{margin:1rem 0 0!important;font-weight:700;font-size:1.05rem}
 .ev-received{text-align:center}
 .ev-received-ic{display:grid;place-items:center;width:72px;height:72px;margin:0 auto 1.25rem;border-radius:99px;background:var(--ember);color:#fff}

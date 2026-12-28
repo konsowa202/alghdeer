@@ -524,12 +524,9 @@ function toPublicEvent(
   void _webhookUrl;
   return {
     ...publicFields,
-    // With ticket categories no price may reach the browser before the last step.
+    // With ticket categories the prices belong to the types, and reach the browser only when staff show them.
     ...(ticketTypes.length > 0 ? { showPrice: false, pricePerPerson: 0 } : {}),
-    ticketTypes: ticketTypes.map(({ price: _price, ...t }) => {
-      void _price;
-      return t;
-    }),
+    ticketTypes: ticketTypes.map(({ price, ...t }) => (campaign.showPrice ? { ...t, price } : t)),
     registeredCount: active.length,
     registeredGuests,
     spotsLeft,

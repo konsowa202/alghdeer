@@ -81,8 +81,8 @@ export type PublicEventCampaign = Omit<
   EventCampaign,
   "internalNote" | "googleSheetUrl" | "googleSheetWebhookUrl" | "ticketTypes"
 > & {
-  /** Prices are withheld: the visitor only gets one after submitting their details. */
-  ticketTypes: Omit<EventTicketType, "price">[];
+  /** Prices are included only when staff show them; otherwise the visitor gets one after submitting their details. */
+  ticketTypes: (Omit<EventTicketType, "price"> & { price?: number })[];
   registeredCount: number;
   registeredGuests: number;
   spotsLeft: number | null;

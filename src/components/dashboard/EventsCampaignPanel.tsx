@@ -868,7 +868,6 @@ export default function EventsCampaignPanel() {
                       {c.showOnLanding ? "إخفاء من الموقع" : "إظهار بالموقع"}
                     </button>
 
-                    {c.ticketTypes.length === 0 ? (
                     <button
                       type="button"
                       disabled={busyId === `cfg:${c.slug}`}
@@ -884,7 +883,6 @@ export default function EventsCampaignPanel() {
                       <Tag size={11} />
                       {c.showPrice ? "إخفاء السعر" : "إظهار السعر"}
                     </button>
-                    ) : null}
 
                     <button
                       type="button"

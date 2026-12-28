@@ -405,7 +405,7 @@ export const DEC31_TEMPLATE = {
   mode: "individual" as const,
   capacity: 0,
   showOnLanding: false,
-  showPrice: false,
+  showPrice: true,
   isOpen: true,
   autoConfirm: false,
   ticketTypes: [
