@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { isBookingQrActive, type BookingStatus } from "@/lib/bookings-types";
 import { buildTicketQrPayload } from "@/lib/ticket-qr";
 import { formatDateTime } from "@/lib/format-date";
-import { shapeArabicForOg } from "@/lib/arabic-reshape";
+import { ArabicOgText } from "@/lib/arabic-og-text";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
@@ -178,15 +178,14 @@ export async function GET(req: Request, context: RouteContext) {
     booking.company && booking.company !== "—"
       ? booking.company.replace(/^فعالية:\s*/i, "").trim()
       : "";
-  const eventTitleRaw = rawCompany || "مخيمات الغدير";
-  const eventTitle = shapeArabicForOg(eventTitleRaw);
-  const guestName = shapeArabicForOg(booking.name || "ضيف الغدير");
-  const statusBadgeAr = shapeArabicForOg(qrActive ? "تذكرة مفعّلة للدخول" : "قيد المراجعة");
-  const locationAr = shapeArabicForOg("جدة — طريق بريمان");
-  const guestLabelAr = shapeArabicForOg("اسم الضيف");
-  const guestsCountLabelAr = shapeArabicForOg("عدد الضيوف");
-  const dateLabelAr = shapeArabicForOg("الموعد");
-  const scanHintAr = shapeArabicForOg("أبرز رمز QR عند البوابة للدخول");
+  const eventTitle = rawCompany || "مخيمات الغدير";
+  const guestName = booking.name || "ضيف الغدير";
+  const statusBadgeAr = qrActive ? "تذكرة مفعّلة للدخول" : "قيد المراجعة";
+  const locationAr = "جدة — طريق بريمان";
+  const guestLabelAr = "اسم الضيف";
+  const guestsCountLabelAr = "عدد الضيوف";
+  const dateLabelAr = "الموعد";
+  const scanHintAr = "أبرز رمز QR عند البوابة للدخول";
 
   const fonts: Array<{ name: string; data: ArrayBuffer; weight: 400 | 700; style: "normal" }> = [];
   if (regularFont) {
@@ -268,7 +267,9 @@ export async function GET(req: Request, context: RouteContext) {
               fontWeight: 700,
             }}
           >
-            {qrActive ? `ACTIVE PASS  •  ${statusBadgeAr}` : `PENDING  •  ${statusBadgeAr}`}
+            {qrActive ? "ACTIVE PASS" : "PENDING"}
+            <div style={{ display: "flex", margin: "0 12px" }}>•</div>
+            <ArabicOgText text={statusBadgeAr} size={22} weight={700} />
           </div>
 
           <div
@@ -279,10 +280,10 @@ export async function GET(req: Request, context: RouteContext) {
               color: "#F3D786",
               textAlign: "center",
               marginTop: 4,
-              maxWidth: 920,
+              width: 920,
             }}
           >
-            {eventTitle}
+            <ArabicOgText text={eventTitle} size={42} weight={700} />
           </div>
         </div>
 
@@ -317,13 +318,14 @@ export async function GET(req: Request, context: RouteContext) {
           <div
             style={{
               display: "flex",
+              width: 390,
               marginTop: 6,
               fontSize: 19,
               fontWeight: 400,
               color: "#6B5720",
             }}
           >
-            {scanHintAr}
+            <ArabicOgText text={scanHintAr} size={19} />
           </div>
         </div>
 
@@ -351,10 +353,10 @@ export async function GET(req: Request, context: RouteContext) {
             }}
           >
             <div style={{ display: "flex", fontSize: 18, color: "rgba(255,255,255,0.55)" }}>
-              {guestLabelAr}
+              <ArabicOgText text={guestLabelAr} size={18} />
             </div>
-            <div style={{ display: "flex", fontSize: 36, fontWeight: 700, color: "#FFFFFF", marginTop: 4 }}>
-              {guestName}
+            <div style={{ display: "flex", width: "100%", fontSize: 36, fontWeight: 700, color: "#FFFFFF", marginTop: 4 }}>
+              <ArabicOgText text={guestName} size={36} weight={700} />
             </div>
           </div>
 
@@ -373,7 +375,7 @@ export async function GET(req: Request, context: RouteContext) {
                 padding: "14px 20px",
               }}
             >
-              <div style={{ display: "flex", fontSize: 17, color: "rgba(255,255,255,0.5)" }}>{dateLabelAr}</div>
+              <div style={{ display: "flex", fontSize: 17, color: "rgba(255,255,255,0.5)" }}><ArabicOgText text={dateLabelAr} size={17} /></div>
               <div style={{ display: "flex", fontSize: 25, fontWeight: 700, color: "#E5C979", marginTop: 4 }}>
                 {when}
               </div>
@@ -392,7 +394,7 @@ export async function GET(req: Request, context: RouteContext) {
               }}
             >
               <div style={{ display: "flex", fontSize: 17, color: "rgba(255,255,255,0.5)" }}>
-                {guestsCountLabelAr}
+                <ArabicOgText text={guestsCountLabelAr} size={17} />
               </div>
               <div style={{ display: "flex", fontSize: 28, fontWeight: 700, color: "#FFFFFF", marginTop: 4 }}>
                 {String(booking.group_size || 1)}
@@ -413,7 +415,7 @@ export async function GET(req: Request, context: RouteContext) {
             }}
           >
             <div style={{ display: "flex" }}>www.alghder.com  •  @alghdeer_sa</div>
-            <div style={{ display: "flex" }}>{locationAr}</div>
+            <div style={{ display: "flex" }}><ArabicOgText text={locationAr} size={19} /></div>
           </div>
         </div>
       </div>

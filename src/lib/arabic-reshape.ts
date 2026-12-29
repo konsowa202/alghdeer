@@ -1,6 +1,12 @@
+import { TICKET_FONT_METRICS } from "./ticket-font-metrics";
+
 /**
- * Lightweight zero-dependency Arabic contextual shaper + RTL visual reorderer
- * for Satori (`next/og` ImageResponse), which does not run HarfBuzz Arabic shaping.
+ * Arabic text for Satori (`next/og` ImageResponse).
+ *
+ * Satori draws a single raw Arabic word correctly, but measures it as if every letter stood
+ * alone, and scrambles words that were shaped beforehand ("راس" came out as "سار").
+ * So each word is handed over raw, on its own, with its real width worked out here from the
+ * ticket font's metrics. The contextual forms below serve only that measurement.
  */
 
 // [isolated (standard Unicode so modern OTFs like Thmanyah Sans render 100% of glyphs), final, initial, medial]
@@ -42,7 +48,13 @@ const FORMS: Record<number, [number, number, number?, number?]> = {
   0x0648: [0x0648, 0xfeee], // و
   0x0649: [0x0649, 0xfef0], // ى
   0x064a: [0x064a, 0xfef2, 0xfef3, 0xfef4], // ي
+  0x067e: [0x067e, 0xfb57, 0xfb58, 0xfb59], // پ
+  0x0686: [0x0686, 0xfb7b, 0xfb7c, 0xfb7d], // چ
+  0x06a4: [0x06a4, 0xfb6b, 0xfb6c, 0xfb6d], // ڤ
 };
+
+// Persian/Urdu letters the ticket font does not have, drawn with their Arabic twin.
+const TWINS: Record<string, string> = { "ک": "ك", "گ": "ك", "ی": "ي", "ے": "ي", "ہ": "ه", "ھ": "ه", "ٱ": "ا" };
 
 // Lam-Alef ligatures: [isolated, final]
 const LAM_ALEF: Record<number, [number, number]> = {
@@ -53,7 +65,14 @@ const LAM_ALEF: Record<number, [number, number]> = {
 };
 
 const TASHKEEL_RE = /[\u064B-\u065F\u0670]/g;
-const HAS_ARABIC_RE = /[\u0600-\u06FF]/;
+const INVISIBLE_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+const ARABIC_LETTER = "\\u0621-\\u064A\\u0671-\\u06D3";
+const HAS_ARABIC_RE = new RegExp(`[${ARABIC_LETTER}]`);
+/** Arabic letters, then numbers/Latin (which keep their own order), then single marks. */
+const SEGMENT_RE = new RegExp(`[${ARABIC_LETTER}]+|[^\\s${ARABIC_LETTER}،؛؟()\\[\\]«»]+|.`, "gu");
+const HAS_LETTER_RE = new RegExp("\\p{L}", "u");
+const HAS_WORD_RE = new RegExp("[\\p{L}\\p{N}]", "u");
+const MIRRORED: Record<string, string> = { "(": ")", ")": "(", "[": "]", "]": "[", "«": "»", "»": "«" };
 
 function connectsLeft(code: number): boolean {
   const f = FORMS[code];
@@ -64,9 +83,9 @@ function connectsRight(code: number): boolean {
   return Boolean(FORMS[code] && code !== 0x0621);
 }
 
-function shapeArabicWord(word: string): string {
-  const clean = word.replace(TASHKEEL_RE, "");
-  const codes = Array.from(clean).map((c) => c.charCodeAt(0));
+/** The contextual form of every letter, left to right as drawn. */
+export function shapeArabicWord(word: string): string {
+  const codes = Array.from(word).map((c) => c.charCodeAt(0));
   const out: number[] = [];
 
   for (let i = 0; i < codes.length; i++) {
@@ -106,17 +125,59 @@ function shapeArabicWord(word: string): string {
   return String.fromCharCode(...out.reverse());
 }
 
+export type OgWeight = 400 | 700;
+/** `width` is in font sizes; absent when Satori can measure the text itself. */
+export type OgSegment = { text: string; width?: number };
+
+/** Width of one raw Arabic word as the ticket font draws it, in font sizes. */
+export function arabicWidth(word: string, weight: OgWeight): number {
+  const { advance, kern } = TICKET_FONT_METRICS[weight];
+  const forms = shapeArabicWord(word);
+  let units = 0;
+  for (let i = 0; i < forms.length; i++) {
+    units += advance[forms[i]!] ?? 500;
+    if (i > 0) units += kern[forms[i - 1]! + forms[i]!] ?? 0;
+  }
+  return units / 1000;
+}
+
 /**
- * Prepares Arabic (or mixed Arabic/Latin) text for Satori (`ImageResponse`)
- * so glyphs connect properly and words read right-to-left on a single line.
+ * Words in reading order, each as segments in left-to-right drawing order.
+ * A Latin phrase inside Arabic text stays one "word" so its own order is kept.
  */
-export function shapeArabicForOg(input: string): string {
-  const text = (input || "").trim();
-  if (!text || !HAS_ARABIC_RE.test(text)) return text;
+export function layoutArabicForOg(input: string, weight: OgWeight): OgSegment[][] {
+  const text = (input || "")
+    .normalize("NFKC")
+    .replace(INVISIBLE_RE, "")
+    .replace(TASHKEEL_RE, "")
+    .replace(/[کگیےہھٱ]/g, (c) => TWINS[c] ?? c)
+    .trim();
+  if (!text) return [];
+  if (!HAS_ARABIC_RE.test(text)) return [[{ text }]];
 
   const tokens = text.split(/\s+/);
-  const shapedTokens = tokens.map((tok) =>
-    HAS_ARABIC_RE.test(tok) ? shapeArabicWord(tok) : tok
-  );
-  return shapedTokens.reverse().join(" ");
+  const words: OgSegment[][] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (HAS_ARABIC_RE.test(token)) {
+      const segments = token.match(SEGMENT_RE) ?? [];
+      words.push(
+        segments
+          .reverse()
+          .map((seg) =>
+            HAS_ARABIC_RE.test(seg) ? { text: seg, width: arabicWidth(seg, weight) } : { text: MIRRORED[seg] ?? seg }
+          )
+      );
+      continue;
+    }
+    let end = i;
+    if (HAS_LETTER_RE.test(token)) {
+      for (let j = i + 1; j < tokens.length && !HAS_ARABIC_RE.test(tokens[j]!); j++) {
+        if (HAS_WORD_RE.test(tokens[j]!)) end = j;
+      }
+    }
+    words.push([{ text: tokens.slice(i, end + 1).join(" ") }]);
+    i = end;
+  }
+  return words;
 }
