@@ -8,7 +8,7 @@ type AnalyticsWindow = Window & {
   gtag?: (...args: unknown[]) => void;
   fbq?: (...args: unknown[]) => void;
   ttq?: {
-    track?: (event: string, params?: Record<string, unknown>) => void;
+    track?: (event: string, params?: Record<string, unknown>, options?: { event_id: string }) => void;
   };
 };
 
@@ -56,6 +56,39 @@ export function trackBooking({ occasion, guests }: { occasion: string; guests: n
   } catch {
     // Analytics must never interrupt a successful booking.
   }
+}
+
+type EventOrder = { id: string; slug: string; title: string; guests: number };
+
+/** Meta and TikTok drop a repeat that carries the same event id, so a retry is never counted twice. */
+function trackEventOrder(name: "Lead" | "Purchase", { id, slug, title, guests }: EventOrder, money: { value?: number; currency?: string }) {
+  try {
+    const w = window as AnalyticsWindow;
+    const eventId = `${name.toLowerCase()}-${id}`;
+    w.fbq?.(
+      "track",
+      name,
+      { content_name: title, content_category: "Event Registration", content_ids: [slug], content_type: "product", num_items: guests, ...money },
+      { eventID: eventId }
+    );
+    w.ttq?.track?.(
+      name,
+      { content_id: slug, content_ids: [slug], content_name: title, content_type: "product", quantity: guests, ...money },
+      { event_id: eventId }
+    );
+  } catch {
+    // Analytics must never interrupt a registration.
+  }
+}
+
+/** Call only after the server saved the event registration. */
+export function trackEventRegistration(order: EventOrder) {
+  trackEventOrder("Lead", order, {});
+}
+
+/** The guest's first uploaded transfer receipt counts as the purchase; the amount is the order total. */
+export function trackEventPurchase(order: EventOrder, totalSar: number) {
+  trackEventOrder("Purchase", order, { value: totalSar, currency: "SAR" });
 }
 
 /** Analytics contact clicks; these are not Google Ads conversions. */

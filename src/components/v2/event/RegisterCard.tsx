@@ -20,7 +20,7 @@ import {
 import { downloadIcsFile, type TicketDetails } from "@/lib/calendar-wallet";
 import { downloadTicketImage } from "@/lib/ticket-canvas";
 import { buildTicketQrPayload } from "@/lib/ticket-qr";
-import { trackContactClick } from "@/lib/analytics";
+import { trackContactClick, trackEventRegistration } from "@/lib/analytics";
 import type { EventRegistrationRecord, PublicEventCampaign } from "@/lib/events-types";
 import { Band, useL } from "../kit";
 import { PolicyNote } from "../PolicyLinks";
@@ -136,6 +136,7 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
 
   function showTicket(reg: EventRegistrationRecord, token = "") {
     keep(reg, token);
+    trackEventRegistration({ id: reg.id, slug: event.slug, title: event.titleAr, guests: reg.groupSize });
     requestAnimationFrame(() => {
       const top = (cardRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 90;
       window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });

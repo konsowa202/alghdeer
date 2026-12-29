@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import { Check, Copy, Loader2, MessageCircle, Upload } from "lucide-react";
+import { trackEventPurchase } from "@/lib/analytics";
 import type { EventBank } from "@/lib/bank-account";
 import type { EventRegistrationRecord } from "@/lib/events-types";
 import { toWebJpeg } from "@/lib/web-image";
@@ -97,6 +98,9 @@ export default function RequestReceived({
         throw new Error((ar && data.error) || L("تعذر رفع الإيصال. حاول مرة ثانية، أو أرسله على الواتساب.", "The upload failed. Try again, or send it on WhatsApp."));
       }
       const receipt = data.receipt;
+      if (!sent && reg.totalPrice) {
+        trackEventPurchase({ id: reg.id, slug: reg.eventSlug, title: reg.eventTitle, guests: reg.groupSize }, reg.totalPrice);
+      }
       onUploaded({ ...reg, receipts: [...(reg.receipts ?? []), receipt] });
       // Long enough to read that it was uploaded, then on to the chat.
       window.setTimeout(() => window.location.assign(waLink(receipt.id)), 1200);
