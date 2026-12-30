@@ -40,11 +40,10 @@ export function buildTicketImageUrl(bookingId: string, origin?: string): string 
   return `${base}/api/tickets/${encodeURIComponent(bookingId)}/image?sig=${sig}`;
 }
 
-/** Normalizes Saudi phone numbers into international digits (`9665XXXXXXXX`). */
+/** International digits without a leading 00; local Saudi numbers get their country code (`9665XXXXXXXX`). */
 export function normalizeWhatsAppPhone(raw: string): string | null {
-  const digits = String(raw || "").replace(/\D/g, "");
+  const digits = String(raw || "").replace(/\D/g, "").replace(/^00/, "");
   if (digits.length < 9) return null;
-  if (digits.startsWith("00966") && digits.length >= 14) return digits.slice(2);
   if (digits.startsWith("966") && digits.length >= 12) return digits;
   if (digits.startsWith("05") && digits.length === 10) return `966${digits.slice(1)}`;
   if (digits.startsWith("5") && digits.length === 9) return `966${digits}`;
