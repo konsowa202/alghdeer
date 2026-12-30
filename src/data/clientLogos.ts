@@ -13,5 +13,8 @@ export const clientLogoPaths: string[] = [
   "/clients/client-08.jpeg",
   "/clients/client-09.jpeg",
   "/clients/client-10.jpeg",
-  "/clients/client-11.jpeg"
+  "/clients/client-11.jpeg",
+  "/clients/client-12.svg",
+  "/clients/client-13.svg",
+  "/clients/client-14.png"
 ];
