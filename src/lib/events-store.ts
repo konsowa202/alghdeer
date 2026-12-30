@@ -835,7 +835,9 @@ export async function createEventRegistration(
   const enabledFields = event.fields.filter((f) => f.enabled);
   const answers: Record<string, string> = {};
   for (const field of enabledFields) {
-    const val = stripCtrl(payload.answers?.[field.id]).slice(0, 400);
+    let val = stripCtrl(payload.answers?.[field.id]).slice(0, 400);
+    // Arabic keyboards type ٠٥… or ۰۵…; WhatsApp and the dashboard need plain digits.
+    if (field.type === "tel" || field.id === "phone") val = val.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 15));
     if (field.required && !val) {
       return {
         ok: false,
