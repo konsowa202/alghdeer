@@ -212,6 +212,7 @@ export const EVENT_CSS = `
 .ev-cardform div#mysr button[type=submit]{min-height:3.35rem!important;border-radius:99px!important;background:var(--ember)!important;color:#fff!important;font-size:1.1rem!important;font-weight:800!important;opacity:1!important}
 .ev-cardform div#mysr button[type=submit]:focus-visible{outline:3px solid var(--ink)!important;outline-offset:2px!important}
 .ev-otherpay{display:flex;align-items:center;justify-content:center;min-height:3.35rem;margin-top:1.1rem;padding:.5rem 1rem;border-radius:99px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-weight:800;text-align:center}.ev-otherpay:hover{border-color:var(--ember)}
+.ev-cardform div#mysr apple-pay-button{--apple-pay-button-width:100%;--apple-pay-button-height:3.35rem;--apple-pay-button-border-radius:99px;display:block;width:100%}
 .ev-cardform-wait{display:grid;place-items:center;min-height:15rem;color:var(--ember)}
 
 /* issued ticket on ad pages: white body, blue stub, cut-outs where they meet */

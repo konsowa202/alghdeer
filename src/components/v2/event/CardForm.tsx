@@ -35,7 +35,9 @@ export default function CardForm({ config, payUrl, onFailed }: { config: CardFor
           publishable_api_key: key,
           invoice_id: invoiceId,
           callback_url: callbackUrl,
-          methods: ["creditcard"],
+          methods: ["applepay", "creditcard"],
+          // Apple's own sheet over this page; the button shows only on devices that have Apple Pay.
+          apple_pay: { country: "SA", label: "Alghdeer Camp", validate_merchant_url: "https://api.moyasar.com/v1/applepay/initiate" },
           supported_networks: ["mada", "visa", "mastercard"],
           fixed_width: false,
           translations: { ar: { "form.name_on_card": "الاسم على البطاقة بالإنجليزي" } },
@@ -62,7 +64,7 @@ export default function CardForm({ config, payUrl, onFailed }: { config: CardFor
       {error ? <p role="alert" className="ev-error">{L("لم تكتمل عملية الدفع. راجع بيانات البطاقة أو جرّب بطاقة أخرى.", "The payment did not go through. Check the card details or try another card.")}</p> : null}
       {state === "wait" ? <div className="ev-cardform-wait"><Loader2 size={30} className="animate-spin" /></div> : null}
       <div ref={box} hidden={state !== "ready"} />
-      <a href={payUrl} className="ev-otherpay">{state === "broken" ? L("أكمل الدفع في صفحة ميسر", "Continue on Moyasar's page") : <bdi dir="ltr">Apple Pay / Samsung Pay</bdi>}</a>
+      {state === "broken" ? <a href={payUrl} className="ev-otherpay">{L("أكمل الدفع في صفحة ميسر", "Continue on Moyasar's page")}</a> : null}
     </div>
   );
 }
