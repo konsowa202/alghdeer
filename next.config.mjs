@@ -9,7 +9,7 @@ const csp = [
   `script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://googleads.g.doubleclick.net https://connect.facebook.net https://analytics.tiktok.com https://*.i.posthog.com https://*.posthog.com https://applepay.cdn-apple.com${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
-  "font-src 'self' data:",
+  "font-src 'self' data: https://applepay.cdn-apple.com",
   "worker-src 'self' blob:",
   "connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://*.googletagmanager.com https://www.google.com https://www.google.com.sa https://www.google.com.eg https://www.googleadservices.com https://googleads.g.doubleclick.net https://stats.g.doubleclick.net https://ad.doubleclick.net https://formsubmit.co https://www.formsubmit.co https://www.facebook.com https://*.facebook.com https://connect.facebook.net https://analytics.tiktok.com https://*.tiktok.com https://*.tiktokv.com https://*.byteoversea.com https://*.i.posthog.com https://*.posthog.com https://api.moyasar.com https://applepay.cdn-apple.com",
   "frame-src 'self' https://www.facebook.com",
