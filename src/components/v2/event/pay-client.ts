@@ -1,7 +1,8 @@
+import type { CardFormConfig } from "@/lib/event-payments";
 import type { EventRegistrationRecord } from "@/lib/events-types";
 
 /** The payment page's address; without one the request is already settled and only the registration comes back. */
-export type PayStart = { url?: string; registration?: EventRegistrationRecord; error?: string };
+export type PayStart = { url?: string; form?: CardFormConfig; registration?: EventRegistrationRecord; error?: string };
 
 async function post<T>(slug: string, path: string, body: unknown): Promise<T & { error?: string; code: number }> {
   const res = await fetch(`/api/events/${encodeURIComponent(slug)}/register/${path}`, {

@@ -36,6 +36,13 @@ function secretKey(): string {
   return key.startsWith("sk_") ? key : "";
 }
 
+/** Made to be seen by browsers: it can only create payments. Without it the guest pays on Moyasar's own page. */
+export function publishableKey(): string {
+  const key = process.env.MOYASAR_PUBLISHABLE_KEY?.trim() ?? "";
+  const mode = secretKey().startsWith("sk_live_") ? "pk_live_" : "pk_test_";
+  return secretKey() && key.startsWith(mode) ? key : "";
+}
+
 export function onlinePaymentEnabled(): boolean {
   return secretKey() !== "";
 }

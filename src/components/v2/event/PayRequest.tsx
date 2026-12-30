@@ -6,14 +6,15 @@ import type { EventRegistrationRecord } from "@/lib/events-types";
 import { WA } from "../Top";
 import { useL } from "../kit";
 import { PolicyNote } from "../PolicyLinks";
-import { requestPayment, requestStatus } from "./pay-client";
+import CardForm from "./CardForm";
+import { requestPayment, requestStatus, type PayStart } from "./pay-client";
 
 const CHECK_EVERY_MS = 3000;
 const CHECKS = 15;
 
 /** An unpaid request: pays it, or waits for the gateway's answer after the guest comes back. */
 export default function PayRequest({
-  reg, token, title, date, returned, onChange, onAgain,
+  reg, token, title, date, returned, start, onChange, onAgain,
 }: {
   reg: EventRegistrationRecord;
   token: string;
@@ -21,6 +22,8 @@ export default function PayRequest({
   date: string;
   /** Came back from the payment page saying it was done; the server has not confirmed that yet. */
   returned: boolean;
+  /** The payment opened a moment ago, so the card form shows at once. */
+  start: PayStart | null;
   onChange: (reg: EventRegistrationRecord) => void;
   onAgain: () => void;
 }) {
@@ -29,6 +32,7 @@ export default function PayRequest({
   const [late, setLate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [opened, setOpened] = useState<PayStart | null>(returned ? null : start);
   const { id, eventSlug } = reg;
   const declined = reg.payment?.status === "open" && Boolean(reg.payment.message);
 
@@ -79,6 +83,10 @@ export default function PayRequest({
     try {
       const data = await requestPayment(eventSlug, id, token, ar ? "ar" : "en");
       if (data.registration) onChange(data.registration);
+      if (data.url && data.form) {
+        setOpened(data);
+        return setBusy(false);
+      }
       if (data.url) return window.location.assign(data.url);
       if (!data.registration) setError((ar && data.error) || L("تعذر فتح صفحة الدفع. حاول مرة ثانية.", "We could not open the payment page. Please try again."));
     } catch {
@@ -96,6 +104,29 @@ export default function PayRequest({
         <Loader2 size={44} className="ev-pay-wait animate-spin" />
         <h2 className="v2-title-sm">{L("نتأكد من الدفع", "Checking your payment")}</h2>
         <p className="v2-body">{L("لحظات وتظهر تذكرتك هنا. لا تدفع مرة ثانية.", "Your ticket will appear here in a moment. Please do not pay again.")}</p>
+      </div>
+    );
+  }
+
+  if (opened?.form && opened.url && !late) {
+    return (
+      <div className="ev-checkout">
+        <h2 className="v2-title-sm">{L("ادفع لتأكيد حجزك", "Pay to confirm your booking")}</h2>
+        <div className="ev-checkout-sum">
+          <div>
+            <b>{title}</b>
+            <span>{reg.ticketLabel || L(`${n(reg.groupSize)} أشخاص`, `${reg.groupSize} guests`)}</span>
+            <span dir="ltr">{id}</span>
+          </div>
+          <strong>{total}</strong>
+        </div>
+        <CardForm config={opened.form} payUrl={opened.url} onFailed={() => void check()} />
+        <SecureNote />
+        <PolicyNote className="mt-2" />
+        <div className="ev-checkout-foot">
+          <a href={help} target="_blank" rel="noopener noreferrer"><MessageCircle size={17} /> {L("مساعدة على الواتساب", "Help on WhatsApp")}</a>
+          <button type="button" onClick={onAgain}>{L("غيّر التذاكر", "Change tickets")}</button>
+        </div>
       </div>
     );
   }
@@ -151,7 +182,7 @@ export function SecureNote() {
   return (
     <p className="v2-small ev-secure">
       <ShieldCheck size={17} />
-      <span>{L("تدفع في صفحة ميسر الآمنة، ولا نطلع على بيانات بطاقتك.", "You pay on Moyasar's secure page. We never see your card details.")}</span>
+      <span>{L("الدفع آمن عن طريق ميسر، ولا نحفظ بيانات بطاقتك.", "Secure payment through Moyasar. We never store your card details.")}</span>
     </p>
   );
 }

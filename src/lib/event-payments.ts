@@ -11,7 +11,7 @@ import {
   type StoredRegEntry,
 } from "./events-store";
 import type { EventRegistrationRecord } from "./events-types";
-import { cancelInvoice, createInvoice, fetchInvoice, type MoyasarInvoice } from "./moyasar";
+import { cancelInvoice, createInvoice, fetchInvoice, publishableKey, type MoyasarInvoice } from "./moyasar";
 import { sendWhatsAppTicket } from "./whatsapp-ticket";
 
 const INVOICE_HOURS = 24;
@@ -37,9 +37,19 @@ async function writeRow(row: DatabaseRow, patch: Partial<DatabaseRow>): Promise<
   return ((await res.json()) as DatabaseRow[])[0] ?? null;
 }
 
+/** What the card form on our own page needs. It pays the invoice, so amount and booking are checked the same way. */
+export type CardFormConfig = {
+  key: string;
+  invoiceId: string;
+  /** Halalas */
+  amount: number;
+  description: string;
+  callbackUrl: string;
+};
+
 export type StartPaymentResult =
-  | { ok: true; url: string; registration: EventRegistrationRecord }
-  | { ok: true; url?: undefined; registration: EventRegistrationRecord }
+  | { ok: true; url: string; form?: CardFormConfig; registration: EventRegistrationRecord }
+  | { ok: true; url?: undefined; form?: undefined; registration: EventRegistrationRecord }
   | { ok: false; error: string; status: number };
 
 /** Opens the hosted payment page for a saved request, reusing the open invoice so nobody can pay twice. */
@@ -49,6 +59,12 @@ export async function startEventPayment(
   const event = await getEventCampaignBySlug(slug);
   if (!event) return { ok: false, error: "الفعالية غير موجودة.", status: 404 };
   const origin = new URL(req.url).origin;
+  const back = `${origin}/api/events/${encodeURIComponent(slug)}/register/return?b=${id}&k=${encodeURIComponent(token)}`;
+  const description = `${event.titleAr} — ${id}`.slice(0, 200);
+  const form = (invoiceId: string, amount: number): CardFormConfig | undefined => {
+    const key = publishableKey();
+    return key ? { key, invoiceId, amount, description, callbackUrl: `${back}&r=done` } : undefined;
+  };
   const page = (url: string) => {
     const u = new URL(url);
     u.searchParams.set("lang", lang);
@@ -78,13 +94,12 @@ export async function startEventPayment(
 
     // Two minutes of margin so the page does not expire while the card is being typed.
     const open = paymentsOf(row).find((p) => p.status === "open" && Date.parse(p.expiresAt) > Date.now() + 120_000);
-    if (open && open.amount === amount) return { ok: true, url: page(open.url), registration };
+    if (open && open.amount === amount) return { ok: true, url: page(open.url), form: form(open.invoiceId, amount), registration };
 
     const expiresAt = new Date(Math.min(Date.now() + INVOICE_HOURS * 3_600_000, Math.max(Date.parse(event.eventDate), Date.now() + 900_000))).toISOString();
-    const back = `${origin}/api/events/${encodeURIComponent(slug)}/register/return?b=${id}&k=${encodeURIComponent(token)}`;
     const invoice = await createInvoice({
       amount,
-      description: `${event.titleAr} — ${id}`.slice(0, 200),
+      description,
       callbackUrl: `${origin}/api/payments/moyasar?b=${id}`,
       successUrl: `${back}&r=done`,
       backUrl: `${back}&r=back`,
@@ -96,7 +111,7 @@ export async function startEventPayment(
       status: "open", at: new Date().toISOString(), expiresAt,
     };
     const saved = await writeRow(row, { history: [...(row.history as unknown[]), entry] });
-    if (saved) return { ok: true, url: page(invoice.url), registration: parseRegistrationRow(saved)! };
+    if (saved) return { ok: true, url: page(invoice.url), form: form(invoice.id, amount), registration: parseRegistrationRow(saved)! };
     // A second tap or a staff edit won the race: drop this invoice and look again.
     await cancelInvoice(invoice.id).catch(() => undefined);
   }

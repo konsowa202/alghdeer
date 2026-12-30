@@ -197,6 +197,23 @@ export const EVENT_CSS = `
 .ev-pay-how{margin:1.1rem 0 0;font-weight:800;font-size:1.08rem;line-height:1.75;text-wrap:balance}
 .ev-pay .ev-actions{margin-top:1.1rem}.ev-pay .ev-actions>*{flex:1 1 100%;min-width:0;padding-inline:.75rem;white-space:normal;text-align:center;line-height:1.45}
 @media(max-width:639px){.ev-pay{padding:1.1rem .9rem}.ev-iban{padding-inline-start:.75rem;gap:.5rem}}
+/* card form on our own page (Moyasar's fields in our look) */
+.ev-checkout{max-width:34rem;margin-inline:auto}
+.ev-checkout-sum{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:1.25rem 0;padding:1rem 1.2rem;border-radius:16px;background:#f1f4fd}
+.ev-checkout-sum>div{display:grid;gap:.15rem;min-width:0;font-weight:600;color:var(--ink-soft)}.ev-checkout-sum b{color:var(--ink);font-weight:800}.ev-checkout-sum [dir=ltr]{justify-self:start;font-size:.9rem}
+.ev-checkout-sum strong{flex-shrink:0;font-weight:900;font-size:clamp(1.5rem,5vw,2rem);color:var(--ember)}
+.ev-checkout-foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem 1.5rem;margin-top:1.1rem;padding-top:1rem;border-top:1px solid var(--line)}
+.ev-checkout-foot>*{display:inline-flex;align-items:center;gap:.4rem;min-height:2.75rem;font-weight:700;color:var(--ink-soft);text-decoration:underline;text-underline-offset:4px}
+.ev-cardform div#mysr,.ev-cardform div#mysr :is(input,button,label,legend,p,span){font-family:var(--sans)!important}
+.ev-cardform div#mysr :is(label,legend){font-size:1rem!important;font-weight:700!important;line-height:1.5!important;color:var(--ink)!important}
+.ev-cardform div#mysr input{min-height:3.35rem!important;padding-block:.6rem!important;font-size:1.06rem!important;font-weight:600!important;color:var(--ink)!important;background:#f3f6ff!important}
+.ev-cardform div#mysr input::placeholder{color:#7d87ab!important;opacity:1!important}
+.ev-cardform div#mysr input:focus{background:#fff!important;box-shadow:0 0 0 2px var(--ember)!important}
+.ev-cardform div#mysr button[type=submit]{min-height:3.35rem!important;border-radius:99px!important;background:var(--ember)!important;color:#fff!important;font-size:1.1rem!important;font-weight:800!important;opacity:1!important}
+.ev-cardform div#mysr button[type=submit]:focus-visible{outline:3px solid var(--ink)!important;outline-offset:2px!important}
+.ev-otherpay{display:flex;align-items:center;justify-content:center;min-height:3.35rem;margin-top:1.1rem;padding:.5rem 1rem;border-radius:99px;border:1.5px solid var(--line);background:#fff;color:var(--ink);font-weight:800;text-align:center}.ev-otherpay:hover{border-color:var(--ember)}
+.ev-cardform-wait{display:grid;place-items:center;min-height:15rem;color:var(--ember)}
+
 /* issued ticket on ad pages: white body, blue stub, cut-outs where they meet */
 .nt{--cut:15px;display:grid;color:#0b1236;font-family:var(--sans);filter:drop-shadow(0 24px 50px rgba(0,0,0,.35))}
 .nt-body{background:#fff;border-radius:22px 22px 0 0;padding:1.6rem 1.3rem 1.4rem;mask:radial-gradient(circle var(--cut) at 0 100%,#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle var(--cut) at 100% 100%,#0000 97%,#000) right/51% 100% no-repeat}

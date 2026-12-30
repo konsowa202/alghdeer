@@ -25,7 +25,7 @@ export async function POST(req: Request, context: RouteContext) {
   try {
     const result = await startEventPayment(req, slug, key.id, key.token, key.body.lang === "en" ? "en" : "ar");
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
-    const res = NextResponse.json({ url: result.url, registration: result.registration });
+    const res = NextResponse.json({ url: result.url, form: result.form, registration: result.registration });
     setRequestCookie(res, slug, key.id, key.token);
     return res;
   } catch (error) {

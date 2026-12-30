@@ -20,8 +20,8 @@ export default function TierRegister({
 }: {
   event: PublicEventCampaign;
   onIssued: (reg: EventRegistrationRecord, token: string) => void;
-  /** The request is saved and the browser is about to leave for the payment page. */
-  onPaying: (reg: EventRegistrationRecord, token: string) => void;
+  /** The request is saved: the card form comes next, on this page when the server offers it. */
+  onPaying: (reg: EventRegistrationRecord, token: string, start: PayStart) => void;
 }) {
   const { ar, L, n } = useL();
   const [step, setStep] = useState(0);
@@ -106,8 +106,8 @@ export default function TierRegister({
       const started = await post<PayStart>("register/pay", { id: quote.id, token: quote.token, lang: ar ? "ar" : "en" });
       if (!started?.registration) return;
       if (!started.url) return onIssued(started.registration, quote.token);
-      onPaying(started.registration, quote.token);
-      window.location.assign(started.url);
+      onPaying(started.registration, quote.token, started);
+      if (!started.form) window.location.assign(started.url);
       return;
     }
     const data = await post<{ registration?: EventRegistrationRecord }>("register/confirm", {

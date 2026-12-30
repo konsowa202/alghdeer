@@ -30,7 +30,7 @@ import TierRegister from "./TierRegister";
 import RequestReceived from "./RequestReceived";
 import NightTicket from "./NightTicket";
 import PayRequest from "./PayRequest";
-import { requestPayment, requestStatus } from "./pay-client";
+import { requestPayment, requestStatus, type PayStart } from "./pay-client";
 
 export function formatEventDate(iso: string, ar: boolean): string {
   const d = new Date(iso);
@@ -65,6 +65,7 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
   const [issuedReg, setIssuedReg] = useState<EventRegistrationRecord | null>(null);
   const [quoteToken, setQuoteToken] = useState("");
   const [returned, setReturned] = useState(false);
+  const [payStart, setPayStart] = useState<PayStart | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [downloadingPng, setDownloadingPng] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
@@ -201,6 +202,11 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
     requestAnimationFrame(toCard);
   }
 
+  function startPaying(reg: EventRegistrationRecord, token: string, start: PayStart) {
+    setPayStart(start);
+    showTicket(reg, token);
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -224,8 +230,8 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
       if (res.ok && body.quote) {
         const started = await requestPayment(event.slug, body.quote.id, body.quote.token, ar ? "ar" : "en");
         if (started.registration && started.url) {
-          showTicket(started.registration, body.quote.token);
-          window.location.assign(started.url);
+          startPaying(started.registration, body.quote.token, started);
+          if (!started.form) window.location.assign(started.url);
           return;
         }
         body.registration = started.registration;
@@ -291,7 +297,7 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
               <div className="ev-card relative overflow-hidden rounded-[26px] border-[1.5px] border-[rgba(140,106,28,0.32)] bg-[#FBF5E6]/95 shadow-[0_24px_60px_rgba(40,25,10,0.14)]">
                 <Band className="w-full" />
                 <div className="p-6 sm:p-9 md:p-11">
-                  <PayRequest key={`${issuedReg.id}:${returned}`} reg={issuedReg} token={quoteToken} title={eventTitle} date={formattedDate} returned={returned} onChange={settled} onAgain={() => { keep(null); setReturned(false); setAnswers({}); }} />
+                  <PayRequest key={`${issuedReg.id}:${returned}`} reg={issuedReg} token={quoteToken} title={eventTitle} date={formattedDate} returned={returned} start={payStart} onChange={settled} onAgain={() => { keep(null); setPayStart(null); setReturned(false); setAnswers({}); }} />
                 </div>
                 <Band className="w-full" />
               </div>
@@ -599,7 +605,7 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
                       </a>
                     </div>
                   ) : event.ticketTypes.length > 0 ? (
-                    <TierRegister event={event} onIssued={showTicket} onPaying={showTicket} />
+                    <TierRegister event={event} onIssued={showTicket} onPaying={startPaying} />
                   ) : (
                     <form onSubmit={handleSubmit} className="space-y-6">
                       {/* Hidden Honeypot */}
