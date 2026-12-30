@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { runAfterResponse } from "@/lib/after-response";
+import { dropOpenPayment } from "@/lib/event-payments";
 import { createEventRegistration } from "@/lib/events-store";
 import { isSameOriginRequest } from "@/lib/request-guard";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
@@ -56,6 +58,9 @@ export async function POST(req: Request, context: RouteContext) {
 
     const { registration, event } = result;
     if (result.quoteToken) {
+      if (typeof body.quoteId === "string" && typeof body.quoteToken === "string" && body.quoteId !== registration.id) {
+        runAfterResponse(dropOpenPayment(req, event.slug, body.quoteId, body.quoteToken));
+      }
       return NextResponse.json(
         {
           ok: true,

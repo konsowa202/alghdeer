@@ -86,7 +86,7 @@ export function trackEventRegistration(order: EventOrder) {
   trackEventOrder("Lead", order, {});
 }
 
-/** The guest's first uploaded transfer receipt counts as the purchase; the amount is the order total. */
+/** A payment the server verified (or, without online payment, the first transfer receipt); the amount is what was paid. */
 export function trackEventPurchase(order: EventOrder, totalSar: number) {
   trackEventOrder("Purchase", order, { value: totalSar, currency: "SAR" });
 }

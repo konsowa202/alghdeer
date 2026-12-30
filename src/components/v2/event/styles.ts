@@ -197,6 +197,37 @@ export const EVENT_CSS = `
 .ev-pay-how{margin:1.1rem 0 0;font-weight:800;font-size:1.08rem;line-height:1.75;text-wrap:balance}
 .ev-pay .ev-actions{margin-top:1.1rem}.ev-pay .ev-actions>*{flex:1 1 100%;min-width:0;padding-inline:.75rem;white-space:normal;text-align:center;line-height:1.45}
 @media(max-width:639px){.ev-pay{padding:1.1rem .9rem}.ev-iban{padding-inline-start:.75rem;gap:.5rem}}
+/* issued ticket on ad pages: white body, blue stub, cut-outs where they meet */
+.nt{--cut:15px;display:grid;color:#0b1236;font-family:var(--sans);filter:drop-shadow(0 24px 50px rgba(0,0,0,.35))}
+.nt-body{background:#fff;border-radius:22px 22px 0 0;padding:1.6rem 1.3rem 1.4rem;mask:radial-gradient(circle var(--cut) at 0 100%,#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle var(--cut) at 100% 100%,#0000 97%,#000) right/51% 100% no-repeat}
+.nt-stub{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.9rem;padding:1.8rem 1.3rem;border-radius:0 0 22px 22px;text-align:center;color:#fff;background:linear-gradient(160deg,#3b6cf0,#2148bd 60%,#18338f);mask:radial-gradient(circle var(--cut) at 0 0,#0000 97%,#000) left/51% 100% no-repeat,radial-gradient(circle var(--cut) at 100% 0,#0000 97%,#000) right/51% 100% no-repeat}
+.nt-stub::before{content:"";position:absolute;inset:0 26px auto;border-top:3px dotted rgba(255,255,255,.65)}
+.nt-state{display:inline-flex;align-items:center;gap:.45rem;margin:0;padding:.45rem .95rem;border-radius:99px;background:#e4f6ec;color:#0f6b40;font-weight:800;font-size:1rem}
+.nt-state.is-off{background:#fdeceb;color:#9a2e22;border-radius:14px}
+.nt h2{margin:.9rem 0 0;font-family:var(--sans);font-weight:900;font-size:clamp(1.75rem,4vw,2.4rem);line-height:1.35;text-wrap:balance}
+.nt-note{margin:.3rem 0 0;color:#4b557c;font-weight:600;line-height:1.7}.nt-note bdi{font-weight:800;color:#0b1236;white-space:nowrap}
+.nt dl{display:grid;margin:1.2rem 0 0}
+.nt dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:1.25rem;padding:.7rem 0;border-top:1px solid rgba(47,95,216,.2)}
+.nt dt{flex-shrink:0;color:#4b557c;font-weight:600}.nt dd{margin:0;font-weight:800;text-align:end;line-height:1.55}
+.nt-actions{display:grid;gap:.6rem;margin-top:1rem}
+.nt-actions>*{display:flex;align-items:center;justify-content:center;gap:.5rem;min-height:3.1rem;padding:.5rem 1rem;border-radius:99px;border:1.5px solid rgba(47,95,216,.32);background:#fff;color:#0b1236;font-weight:800;text-align:center}
+.nt-actions>.is-main{background:#2f5fd8;border-color:#2f5fd8;color:#fff}.nt-actions>:hover{border-color:#2f5fd8}
+.nt :is(a,button):focus-visible{outline:3px solid #6f9bff;outline-offset:2px}
+.nt-again{display:block;margin:.9rem auto 0;padding:.5rem 1rem;font-weight:700;color:#4b557c;text-decoration:underline;text-underline-offset:4px}
+.nt-logo{height:26px;width:auto}.nt-qr{width:min(100%,232px);height:auto;border-radius:18px}
+.nt-stub b{font-weight:900;font-size:1.45rem;letter-spacing:.06em}.nt-stub p{margin:-.4rem 0 0;font-weight:600}
+@media(min-width:768px){
+  .nt{grid-template-columns:minmax(0,1fr) 21rem}
+  .nt-body{border-radius:0 22px 22px 0;padding:2.2rem 2.4rem 1.6rem}.nt-stub{border-radius:22px 0 0 22px}
+  .v2[dir=ltr] .nt-body{border-radius:22px 0 0 22px}.v2[dir=ltr] .nt-stub{border-radius:0 22px 22px 0}
+  .v2[dir=rtl] .nt-body,.v2[dir=ltr] .nt-stub{mask:radial-gradient(circle var(--cut) at 0 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(circle var(--cut) at 0 100%,#0000 97%,#000) bottom/100% 51% no-repeat}
+  .v2[dir=ltr] .nt-body,.v2[dir=rtl] .nt-stub{mask:radial-gradient(circle var(--cut) at 100% 0,#0000 97%,#000) top/100% 51% no-repeat,radial-gradient(circle var(--cut) at 100% 100%,#0000 97%,#000) bottom/100% 51% no-repeat}
+  .nt-stub::before{inset:26px auto 26px;inset-inline-start:0;border-top:0;border-inline-start:3px dotted rgba(255,255,255,.65)}
+  .nt-actions{grid-template-columns:1fr 1fr}.nt-actions>.is-main{grid-column:1/-1}
+}
+.ev-pay-wait{margin-inline:auto;color:var(--ember)}
+.ev-secure{display:flex;align-items:flex-start;gap:.45rem;margin-top:1rem;text-align:start}.ev-secure svg{flex-shrink:0;margin-top:.2em}.ev-received .ev-secure{justify-content:center}
+.ev-pay-again{display:block;margin:1rem auto 0;padding:.6rem 1rem;font-weight:700;text-decoration:underline;text-underline-offset:4px;color:var(--ink-soft)}
 .ev-pay-done{display:flex;align-items:center;gap:.5rem;margin:1rem 0 0;font-weight:800;color:#13774a}
 .ev-pay .v2-small{margin-top:.8rem}
 .ev-review{margin:1.5rem 0 0;border-top:1.5px solid rgba(140,106,28,.3)}

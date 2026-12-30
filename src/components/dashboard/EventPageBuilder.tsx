@@ -521,7 +521,7 @@ export default function EventPageBuilder({
                 <Field label="ملاحظة بجانب السعر (اختياري)"><input value={priceNote} onChange={(e) => setPriceNote(e.target.value)} placeholder="مثال: شامل العشاء" className={INPUT} /></Field>
                 <fieldset className="space-y-3 rounded-xl border border-white/10 bg-black/25 p-3">
                   <legend className="px-1 text-sm font-black">حساب التحويل</legend>
-                  <p className="text-xs leading-6 text-white/60">يظهر للزائر بعد إرسال الطلب، ومعه زر نسخ ورفع الإيصال. اترك الآيبان فاضي لإخفائه.</p>
+                  <p className="text-xs leading-6 text-white/60">احتياطي: يظهر للزائر فقط إذا كان الدفع بالبطاقة متوقفًا. اترك الآيبان فاضي لإخفائه.</p>
                   <Field label="الآيبان"><input dir="ltr" value={bank.iban} onChange={(e) => setBank({ ...bank, iban: e.target.value })} placeholder="SA..." className={INPUT} /></Field>
                   <Field label="اسم الحساب"><input value={bank.holderAr} onChange={(e) => setBank({ ...bank, holderAr: e.target.value })} className={INPUT} /></Field>
                   <Field label="البنك"><input value={bank.bankAr} onChange={(e) => setBank({ ...bank, bankAr: e.target.value })} className={INPUT} /></Field>

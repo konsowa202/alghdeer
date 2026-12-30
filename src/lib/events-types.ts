@@ -92,6 +92,27 @@ export type PublicEventCampaign = Omit<
   registeredCount: number;
   registeredGuests: number;
   spotsLeft: number | null;
+  /** Priced tickets are paid by card and confirmed at once; otherwise by bank transfer. */
+  payOnline: boolean;
+};
+
+export type EventPayment = {
+  /** open: the payment page was opened but nothing was paid; closed: that page expired or was cancelled. */
+  status: "open" | "paid" | "closed";
+  /** SAR */
+  amount: number;
+  at: string;
+  paidAt?: string;
+  paymentId?: string;
+  /** mada, visa, master, applepay... */
+  method?: string;
+  /** Last four digits. */
+  card?: string;
+  /** Bank reference (RRN) and authorization code, for matching with the bank. */
+  reference?: string;
+  authCode?: string;
+  /** Why the last attempt was declined. */
+  message?: string;
 };
 
 export type EventRegistrationRecord = {
@@ -116,6 +137,8 @@ export type EventRegistrationRecord = {
   isLead?: boolean;
   /** Transfer receipts the guest uploaded, oldest first. */
   receipts?: { id: string; at: string }[];
+  /** The latest online payment, or the paid one. */
+  payment?: EventPayment;
   whatsappSentAt?: string;
   createdAt: string;
   updatedAt?: string;

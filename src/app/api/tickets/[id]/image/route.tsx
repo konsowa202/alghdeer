@@ -18,11 +18,12 @@ type MinimalBooking = {
   group_size: number;
   preferred_at: string;
   status: BookingStatus;
+  history?: unknown;
 };
 
 let cachedBoldFont: ArrayBuffer | null = null;
 let cachedRegularFont: ArrayBuffer | null = null;
-let cachedLogoDataUrl: string | null = null;
+const cachedLogos: Record<string, string> = {};
 
 function imageSignSecret(): string {
   return (
@@ -63,6 +64,35 @@ async function verifyTicketSigEdge(bookingId: string, provided: string | null): 
   return diff === 0;
 }
 
+/** Event pages with their own ad artwork are navy and blue; their tickets match them. */
+const NIGHT = {
+  logoFile: "logo-white.png",
+  background: "linear-gradient(165deg, #050818 0%, #0B1138 55%, #16206A 100%)",
+  frame: "rgba(143,176,255,0.45)", logo: "#FFFFFF", title: "#FFFFFF",
+  card: "#FFFFFF", cardBorder: "#3B6CF0", ink: "#0B1236", hint: "#4B557C",
+  box: "rgba(143,176,255,0.10)", boxBorder: "rgba(143,176,255,0.30)", date: "#A9C2FF",
+};
+const CAMP: typeof NIGHT = {
+  logoFile: "logo-dark-bg.png",
+  background: "linear-gradient(160deg, #0D0F14 0%, #171A23 55%, #0B0D12 100%)",
+  frame: "rgba(203,161,53,0.45)", logo: "#E5C979", title: "#F3D786",
+  card: "#FAF4E4", cardBorder: "#CBA135", ink: "#111319", hint: "#6B5720",
+  box: "rgba(255,255,255,0.04)", boxBorder: "rgba(203,161,53,0.28)", date: "#E5C979",
+};
+
+async function ticketLook(booking: MinimalBooking): Promise<typeof NIGHT> {
+  const entries = Array.isArray(booking.history) ? (booking.history as { type?: string; eventSlug?: string }[]) : [];
+  const slug = entries.find((e) => e?.type === "event_reg")?.eventSlug;
+  if (!slug) return CAMP;
+  try {
+    const event = await fetchBookingRowEdge(`EVTCFG-${slug}`);
+    const config = Array.isArray(event?.history) ? (event.history[0] as { config?: { sections?: { layout?: string }[] } }).config : undefined;
+    return config?.sections?.some((s) => s?.layout === "posters") ? NIGHT : CAMP;
+  } catch {
+    return CAMP;
+  }
+}
+
 async function fetchBookingRowEdge(id: string): Promise<MinimalBooking | null> {
   const url = process.env.SUPABASE_URL?.trim().replace(/\/$/, "");
   const apiKey = process.env.SUPABASE_PUBLISHABLE_KEY?.trim();
@@ -70,7 +100,7 @@ async function fetchBookingRowEdge(id: string): Promise<MinimalBooking | null> {
   if (!url || !apiKey || !serverKey) return null;
 
   const res = await fetch(
-    `${url}/rest/v1/bookings?id=eq.${encodeURIComponent(id)}&select=id,name,company,group_size,preferred_at,status&limit=1`,
+    `${url}/rest/v1/bookings?id=eq.${encodeURIComponent(id)}&select=id,name,company,group_size,preferred_at,status,history&limit=1`,
     {
       headers: {
         apikey: apiKey,
@@ -94,7 +124,7 @@ function arrayBufferToBase64(buf: ArrayBuffer): string {
   return btoa(binary);
 }
 
-async function loadAssets(origin: string) {
+async function loadAssets(origin: string, logoFile: string) {
   if (!cachedBoldFont) {
     try {
       const r = await fetch(
@@ -111,27 +141,20 @@ async function loadAssets(origin: string) {
       if (r.ok) cachedRegularFont = await r.arrayBuffer();
     } catch {}
   }
-  if (cachedLogoDataUrl === null) {
+  if (!cachedLogos[logoFile]) {
     try {
-      const r = await fetch(`${origin}/logo-dark-bg.png`);
-      if (r.ok) {
-        const ab = await r.arrayBuffer();
-        cachedLogoDataUrl = `data:image/png;base64,${arrayBufferToBase64(ab)}`;
-      } else {
-        cachedLogoDataUrl = "";
-      }
-    } catch {
-      cachedLogoDataUrl = "";
-    }
+      const r = await fetch(`${origin}/${logoFile}`);
+      if (r.ok) cachedLogos[logoFile] = `data:image/png;base64,${arrayBufferToBase64(await r.arrayBuffer())}`;
+    } catch {}
   }
   return {
     boldFont: cachedBoldFont,
     regularFont: cachedRegularFont,
-    logoDataUrl: cachedLogoDataUrl || "",
+    logoDataUrl: cachedLogos[logoFile] || "",
   };
 }
 
-function buildQrSvgDataUrl(payload: string): string {
+function buildQrSvgDataUrl(payload: string, light: string, dark: string): string {
   const qr = QRCode.create(payload, { errorCorrectionLevel: "M" });
   const size = qr.modules.size;
   const margin = 2;
@@ -144,7 +167,7 @@ function buildQrSvgDataUrl(payload: string): string {
       }
     }
   }
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#FAF4E4"/><path d="${parts.join("")}" fill="#111319"/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="${light}"/><path d="${parts.join("")}" fill="${dark}"/></svg>`;
   return `data:image/svg+xml;base64,${btoa(svg)}`;
 }
 
@@ -169,9 +192,9 @@ export async function GET(req: Request, context: RouteContext) {
     name: booking.name,
     preferredAt: when,
   });
-  const qrDataUrl = buildQrSvgDataUrl(qrPayload);
-
-  const { boldFont, regularFont, logoDataUrl } = await loadAssets(url.origin);
+  const look = await ticketLook(booking);
+  const { boldFont, regularFont, logoDataUrl } = await loadAssets(url.origin, look.logoFile);
+  const qrDataUrl = buildQrSvgDataUrl(qrPayload, look.card, look.ink);
   const qrActive = isBookingQrActive(booking.status);
 
   const rawCompany =
@@ -185,7 +208,7 @@ export async function GET(req: Request, context: RouteContext) {
   const guestLabelAr = "اسم الضيف";
   const guestsCountLabelAr = "عدد الضيوف";
   const dateLabelAr = "الموعد";
-  const scanHintAr = "أبرز رمز QR عند البوابة للدخول";
+  const scanHintAr = "اعرض رمز QR عند البوابة للدخول";
 
   const fonts: Array<{ name: string; data: ArrayBuffer; weight: 400 | 700; style: "normal" }> = [];
   if (regularFont) {
@@ -205,7 +228,7 @@ export async function GET(req: Request, context: RouteContext) {
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "space-between",
-          background: "linear-gradient(160deg, #0D0F14 0%, #171A23 55%, #0B0D12 100%)",
+          background: look.background,
           color: "#FFFFFF",
           padding: "54px 56px",
           fontFamily: "Alghdeer, sans-serif",
@@ -220,7 +243,7 @@ export async function GET(req: Request, context: RouteContext) {
             left: 24,
             right: 24,
             bottom: 24,
-            border: "2px solid rgba(203,161,53,0.45)",
+            border: `2px solid ${look.frame}`,
             borderRadius: 34,
             display: "flex",
           }}
@@ -246,7 +269,7 @@ export async function GET(req: Request, context: RouteContext) {
               style={{ objectFit: "contain" }}
             />
           ) : (
-            <div style={{ display: "flex", fontSize: 38, fontWeight: 700, color: "#E5C979", letterSpacing: 4 }}>
+            <div style={{ display: "flex", fontSize: 38, fontWeight: 700, color: look.logo, letterSpacing: 4 }}>
               ALGHDEER CAMP
             </div>
           )}
@@ -277,7 +300,7 @@ export async function GET(req: Request, context: RouteContext) {
               display: "flex",
               fontSize: 42,
               fontWeight: 700,
-              color: "#F3D786",
+              color: look.title,
               textAlign: "center",
               marginTop: 4,
               width: 920,
@@ -294,22 +317,22 @@ export async function GET(req: Request, context: RouteContext) {
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            background: "#FAF4E4",
+            background: look.card,
             borderRadius: 34,
             padding: "28px 34px 24px",
-            border: "4px solid #CBA135",
+            border: `4px solid ${look.cardBorder}`,
             boxShadow: "0 24px 60px rgba(0,0,0,0.55)",
           }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={qrDataUrl} alt={booking.id} width={390} height={390} />
+          <img src={qrDataUrl} alt={booking.id} width={470} height={470} />
           <div
             style={{
               display: "flex",
               marginTop: 14,
               fontSize: 34,
               fontWeight: 700,
-              color: "#111319",
+              color: look.ink,
               letterSpacing: 4,
             }}
           >
@@ -318,11 +341,11 @@ export async function GET(req: Request, context: RouteContext) {
           <div
             style={{
               display: "flex",
-              width: 390,
+              width: 470,
               marginTop: 6,
               fontSize: 19,
               fontWeight: 400,
-              color: "#6B5720",
+              color: look.hint,
             }}
           >
             <ArabicOgText text={scanHintAr} size={19} />
@@ -346,8 +369,8 @@ export async function GET(req: Request, context: RouteContext) {
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(203,161,53,0.28)",
+              background: look.box,
+              border: `1px solid ${look.boxBorder}`,
               borderRadius: 22,
               padding: "16px 24px",
             }}
@@ -369,14 +392,14 @@ export async function GET(req: Request, context: RouteContext) {
                 flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
-                background: "rgba(255,255,255,0.04)",
-                border: "1px solid rgba(255,255,255,0.12)",
+                background: look.box,
+                border: `1px solid ${look.boxBorder}`,
                 borderRadius: 20,
                 padding: "14px 20px",
               }}
             >
               <div style={{ display: "flex", fontSize: 17, color: "rgba(255,255,255,0.5)" }}><ArabicOgText text={dateLabelAr} size={17} /></div>
-              <div style={{ display: "flex", fontSize: 25, fontWeight: 700, color: "#E5C979", marginTop: 4 }}>
+              <div style={{ display: "flex", fontSize: 25, fontWeight: 700, color: look.date, marginTop: 4 }}>
                 {when}
               </div>
             </div>
@@ -387,8 +410,8 @@ export async function GET(req: Request, context: RouteContext) {
                 flexDirection: "column",
                 alignItems: "center",
                 justifyContent: "center",
-                background: "rgba(255,255,255,0.04)",
-                border: "1px solid rgba(255,255,255,0.12)",
+                background: look.box,
+                border: `1px solid ${look.boxBorder}`,
                 borderRadius: 20,
                 padding: "14px 20px",
               }}

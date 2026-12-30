@@ -22,13 +22,14 @@ import {
 } from "./events-types";
 
 import { sanitizeBank, type EventBank } from "./bank-account";
+import { onlinePaymentEnabled } from "./moyasar";
 import { sanitizeHomeAd, type EventHomeAd } from "./home-ad";
 
 const CONFIG_PREFIX = "EVTCFG-";
 const SEED_SENTINEL_ID = "EVTCFG-__SEEDED__";
 const REG_PREFIX = "EVT-";
 
-type DatabaseRow = {
+export type DatabaseRow = {
   id: string;
   name: string;
   phone: string;
@@ -49,7 +50,27 @@ type StoredConfigEntry = {
   config: Partial<EventCampaign>;
 };
 
-type StoredRegEntry = {
+/** One hosted invoice opened for a registration. */
+export type StoredPayment = {
+  type: "payment";
+  provider: "moyasar";
+  invoiceId: string;
+  url: string;
+  /** Halalas */
+  amount: number;
+  status: "open" | "paid" | "closed";
+  at: string;
+  expiresAt: string;
+  paymentId?: string;
+  paidAt?: string;
+  method?: string;
+  card?: string;
+  reference?: string;
+  authCode?: string;
+  message?: string;
+};
+
+export type StoredRegEntry = {
   type: "event_reg";
   eventSlug: string;
   eventTitle?: string;
@@ -242,7 +263,7 @@ function computeCheckedInCount(history: unknown, maxGuests: number): number {
   return Math.max(0, Math.min(maxGuests, sum));
 }
 
-function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null {
+export function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null {
   if (!row.id.startsWith(REG_PREFIX)) return null;
   const arr = Array.isArray(row.history) ? row.history : [];
   const meta = arr.find(
@@ -271,6 +292,8 @@ function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null 
     const r = e as { type?: unknown; id?: unknown; at?: unknown } | null;
     return r?.type === "receipt" && typeof r.id === "string" && typeof r.at === "string" ? [{ id: r.id, at: r.at }] : [];
   });
+  const payments = arr.filter((e): e is StoredPayment => (e as { type?: unknown } | null)?.type === "payment");
+  const pay = payments.find((p) => p.status === "paid") ?? payments.at(-1);
   return {
     id: row.id,
     eventSlug: stripCtrl(meta?.eventSlug) || "general",
@@ -294,6 +317,14 @@ function parseRegistrationRow(row: DatabaseRow): EventRegistrationRecord | null 
     ...(stripCtrl(meta?.ticketLabel) ? { ticketLabel: stripCtrl(meta?.ticketLabel) } : {}),
     ...(meta?.priceStage === "quoted" && row.status === "pending" ? { isLead: true } : {}),
     ...(receipts.length ? { receipts } : {}),
+    ...(pay
+      ? {
+          payment: {
+            status: pay.status, amount: pay.amount / 100, at: pay.at, paidAt: pay.paidAt, paymentId: pay.paymentId,
+            method: pay.method, card: pay.card, reference: pay.reference, authCode: pay.authCode, message: pay.message,
+          },
+        }
+      : {}),
     ...(whatsappSentAt ? { whatsappSentAt } : {}),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : undefined,
@@ -540,6 +571,9 @@ function toPublicEvent(
     registeredCount: active.length,
     registeredGuests,
     spotsLeft,
+    payOnline: onlinePaymentEnabled(),
+    // The old transfer details must not compete with paying online.
+    ...(onlinePaymentEnabled() ? { bank: undefined } : {}),
   };
 }
 
@@ -746,7 +780,7 @@ export async function deleteEventCampaign(
 }
 
 /** Null when the seats fit, otherwise the message to show. Unconfirmed price views hold no seat. */
-async function capacityError(event: EventCampaign, guests: number): Promise<string | null> {
+export async function capacityError(event: EventCampaign, guests: number): Promise<string | null> {
   if (event.capacity <= 0) return null;
   const used = (await listEventRegistrations(event.slug))
     .filter((r) => r.status !== "cancelled" && !r.isLead)
@@ -869,9 +903,11 @@ export async function createEventRegistration(
   const notes = [modeNote, priceSummary, ...summaryParts].filter(Boolean).join(" | ").slice(0, 3900);
 
   // With ticket categories the details are saved first, then the visitor sees the price and confirms.
-  const initialStatus: BookingStatus = event.autoConfirm && !tiered ? "confirmed" : "pending";
+  // So does any other priced ticket when it is paid online.
+  const quoted = tiered || (onlinePaymentEnabled() && (totalPrice ?? 0) > 0);
+  const initialStatus: BookingStatus = event.autoConfirm && !quoted ? "confirmed" : "pending";
   const createdAt = new Date().toISOString();
-  const quoteToken = tiered ? randomUUID() : undefined;
+  const quoteToken = quoted ? randomUUID() : undefined;
   const history = [
     {
       type: "event_reg" as const,
@@ -885,17 +921,18 @@ export async function createEventRegistration(
         ? {
             tickets: lines.map(({ id, count }) => ({ id, count })),
             ticketLabel,
-            priceStage: "quoted" as const,
-            quoteToken,
           }
         : {}),
+      ...(quoted ? { priceStage: "quoted" as const, quoteToken } : {}),
     },
     { status: initialStatus, at: createdAt },
   ];
 
-  if (tiered && payload.quoteId && payload.quoteToken) {
+  if (quoted && payload.quoteId && payload.quoteToken) {
     const current = await findQuote(event.slug, payload.quoteId, payload.quoteToken);
-    if (current?.meta.priceStage === "quoted" && current.row.status === "pending") {
+    // Once a payment page was opened for a request its amount is fixed; changed tickets become a new request.
+    const paying = (current?.row.history as { type?: unknown }[] | undefined)?.some((e) => e?.type === "payment");
+    if (current?.meta.priceStage === "quoted" && current.row.status === "pending" && !paying) {
       const res = await dbRequest(
         `?id=eq.${encodeURIComponent(current.row.id)}&status=eq.pending&select=*`,
         {
@@ -979,6 +1016,10 @@ export async function acceptEventQuote(
   const before = parseRegistrationRow(row)!;
   if (meta.priceStage === "accepted") {
     return { ok: true, registration: before, event, alreadyAccepted: true };
+  }
+  if (onlinePaymentEnabled() && (before.totalPrice ?? 0) > 0) {
+    // Priced tickets are confirmed by the payment itself, never by asking.
+    return { ok: false, error: "تذكرتك تتأكد بعد الدفع. حدّث الصفحة وأكمل الدفع.", statusCode: 402 };
   }
   if (!event.isOpen) {
     return { ok: false, error: "التسجيل في هذه الفعالية مغلق حاليًا.", statusCode: 409 };

@@ -243,6 +243,13 @@ export default function EventsCampaignPanel() {
 
   useEffect(() => {
     void loadData();
+    // Re-checks unfinished payments with the gateway, in case a guest paid and never came back to the page.
+    fetch("/api/events/payments", { method: "POST", credentials: "include" })
+      .then((res) => (res.ok ? (res.json() as Promise<{ changed?: number }>) : null))
+      .then((data) => {
+        if (data?.changed) void loadData();
+      })
+      .catch(() => undefined);
   }, [loadData]);
 
   const selectedCampaign = useMemo(
@@ -420,6 +427,9 @@ export default function EventsCampaignPanel() {
       "دخول البوابة",
       ...enabledFields.map((f) => f.labelAr),
       "تاريخ التسجيل",
+      "المدفوع (ر.س)",
+      "رقم التفويض",
+      "رقم المرجع",
     ];
     const escapeCell = (val: string | number) => {
       const s = String(val ?? "").replace(/"/g, '""');
@@ -441,6 +451,7 @@ export default function EventsCampaignPanel() {
         return "";
       }),
       formatCreated(reg.createdAt),
+      ...(reg.payment?.status === "paid" ? [reg.payment.amount, reg.payment.authCode ?? "", reg.payment.reference ?? ""] : ["", "", ""]),
     ]);
 
     const csv =
@@ -1168,7 +1179,21 @@ export default function EventsCampaignPanel() {
                                     {reg.totalPrice > 0 ? `${reg.totalPrice} ر.س` : "مجاني"}
                                   </span>
                                 ) : null}
-                                {reg.isLead ? (
+                                {reg.payment?.status === "paid" ? (
+                                  <span className="rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
+                                    مدفوع {reg.payment.amount} ر.س
+                                  </span>
+                                ) : reg.payment ? (
+                                  <span title={reg.payment.message} className="rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                                    {reg.payment.message ? "البنك رفض الدفع" : "فتح صفحة الدفع ولم يدفع"}
+                                  </span>
+                                ) : null}
+                                {reg.payment?.status === "paid" && reg.status === "cancelled" ? (
+                                  <span className="rounded-full border border-red-400/40 bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-200">
+                                    دفع والحجز ملغى: راجعه
+                                  </span>
+                                ) : null}
+                                {reg.isLead && !reg.payment ? (
                                   <span className="rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-200">
                                     شاف السعر ولم يؤكد
                                   </span>
@@ -1193,6 +1218,14 @@ export default function EventsCampaignPanel() {
                                   سجّل: {formatCreated(reg.createdAt)}
                                 </span>
                               </div>
+                              {reg.payment?.status === "paid" ? (
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-white/60">
+                                  {reg.payment.authCode ? <span>رقم التفويض: <bdi dir="ltr" className="font-bold text-white/85">{reg.payment.authCode}</bdi></span> : null}
+                                  {reg.payment.reference ? <span>المرجع: <bdi dir="ltr">{reg.payment.reference}</bdi></span> : null}
+                                  <span><bdi dir="ltr">{[reg.payment.method, reg.payment.card && `•••• ${reg.payment.card}`].filter(Boolean).join(" ")}</bdi></span>
+                                  {reg.payment.paidAt ? <span>دفع: {formatCreated(reg.payment.paidAt)}</span> : null}
+                                </div>
+                              ) : null}
                             </div>
 
                             {/* Quick Action Buttons */}

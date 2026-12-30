@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Minus, Plus, Ticket } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CreditCard, Minus, Plus, Ticket } from "lucide-react";
 import { MAX_TICKETS_PER_TYPE, type EventTicketLine } from "@/lib/event-sections";
 import type { EventRegistrationRecord, PublicEventCampaign } from "@/lib/events-types";
 import { useL } from "../kit";
 import { PolicyNote } from "../PolicyLinks";
 import EventFields from "./EventFields";
+import { SecureNote } from "./PayRequest";
+import type { PayStart } from "./pay-client";
 
 type Quote = { id: string; token: string; guests: number; price: number; lines: EventTicketLine[] };
 
@@ -14,9 +16,12 @@ type Quote = { id: string; token: string; guests: number; price: number; lines: 
 export default function TierRegister({
   event,
   onIssued,
+  onPaying,
 }: {
   event: PublicEventCampaign;
   onIssued: (reg: EventRegistrationRecord, token: string) => void;
+  /** The request is saved and the browser is about to leave for the payment page. */
+  onPaying: (reg: EventRegistrationRecord, token: string) => void;
 }) {
   const { ar, L, n } = useL();
   const [step, setStep] = useState(0);
@@ -97,6 +102,14 @@ export default function TierRegister({
       return;
     }
     if (!quote) return;
+    if (paying) {
+      const started = await post<PayStart>("register/pay", { id: quote.id, token: quote.token, lang: ar ? "ar" : "en" });
+      if (!started?.registration) return;
+      if (!started.url) return onIssued(started.registration, quote.token);
+      onPaying(started.registration, quote.token);
+      window.location.assign(started.url);
+      return;
+    }
     const data = await post<{ registration?: EventRegistrationRecord }>("register/confirm", {
       id: quote.id,
       token: quote.token,
@@ -104,7 +117,8 @@ export default function TierRegister({
     if (data?.registration) onIssued(data.registration, quote.token);
   }
 
-  const steps = [L("بياناتك", "Your details"), L("التذاكر", "Tickets"), priced ? L("المراجعة", "Review") : L("السعر والتأكيد", "Price & confirm")];
+  const paying = event.payOnline && (quote?.price ?? 0) > 0;
+  const steps = [L("بياناتك", "Your details"), L("التذاكر", "Tickets"), event.payOnline ? L("الدفع", "Payment") : priced ? L("المراجعة", "Review") : L("السعر والتأكيد", "Price & confirm")];
   const titles = [
     L("سجّل بياناتك", "Your details"),
     L("اختر تذاكرك", "Choose your tickets"),
@@ -161,7 +175,10 @@ export default function TierRegister({
             {tickets > 0 ? L(`${ticketsText(tickets)}، ${guestsText(guests)}`, `${ticketsText(tickets)}, ${guestsText(guests)}`) : L("ما اخترت تذاكر بعد", "No tickets yet")}
           </p>
           <p className="v2-small mt-5">
-            {priced ? L(
+            {event.payOnline ? L(
+              "عند المتابعة نحفظ بياناتك ليتواصل معك فريق الغدير. لا يُحجز مقعدك إلا بعد الدفع.",
+              "When you continue we save your details so our team can follow up. No seat is booked until you pay.",
+            ) : priced ? L(
               "عند المتابعة نحفظ بياناتك ليتواصل معك فريق الغدير. لا يُحجز مقعدك إلا بعد إرسال الطلب.",
               "When you continue we save your details so our team can follow up. No seat is booked until you send the request.",
             ) : L(
@@ -185,7 +202,12 @@ export default function TierRegister({
               <dd>{money(quote.price)}</dd>
             </div>
           </dl>
-          {!event.autoConfirm ? (
+          {paying ? (
+            <>
+              <p className="v2-body" style={{ marginTop: "1.25rem" }}>{L("تتأكد تذكرتك بعد الدفع مباشرة وتصلك على الواتساب.", "Your ticket is confirmed as soon as you pay and is sent to you on WhatsApp.")}</p>
+              <SecureNote />
+            </>
+          ) : !event.autoConfirm ? (
             <p className="v2-small mt-5">
               {L("بعد إرسال الطلب نؤكد لك على الواتساب خلال 24 ساعة.", "Once you send the request we confirm on WhatsApp within 24 hours.")}
             </p>
@@ -196,10 +218,10 @@ export default function TierRegister({
 
       <div className="ev-actions">
         <button type="submit" disabled={busy} className="v2-btn v2-btn-ember h-13 px-8 py-3.5 text-base disabled:opacity-60">
-          {step === 2 ? <Ticket size={18} /> : null}
+          {step === 2 ? (paying ? <CreditCard size={18} /> : <Ticket size={18} />) : null}
           {busy
             ? L("لحظة...", "One moment...")
-            : [L("التالي", "Next"), priced ? L("التالي", "Next") : L("اعرض السعر", "Show the price"), L("أرسل الطلب", "Send request")][step]}
+            : [L("التالي", "Next"), priced ? L("التالي", "Next") : L("اعرض السعر", "Show the price"), paying && quote ? L(`ادفع ${money(quote.price)}`, `Pay ${money(quote.price)}`) : L("أرسل الطلب", "Send request")][step]}
           {step < 2 && !busy ? <Next size={18} /> : null}
         </button>
         {step > 0 ? (

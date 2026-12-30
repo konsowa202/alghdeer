@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { onlinePaymentEnabled } from "@/lib/moyasar";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { MAX_RECEIPT_BYTES, saveReceipt, sniffReceipt } from "@/lib/receipts-store";
 import { isSameOriginRequest } from "@/lib/request-guard";
@@ -8,6 +9,9 @@ type RouteContext = { params: { slug: string } | Promise<{ slug: string }> };
 /** The guest's transfer receipt. Only the browser that made the request holds its token. */
 export async function POST(req: Request, context: RouteContext) {
   if (!isSameOriginRequest(req)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (onlinePaymentEnabled()) {
+    return NextResponse.json({ error: "الدفع صار بالبطاقة من الموقع. إذا حوّلت المبلغ من قبل أرسل الإيصال على الواتساب." }, { status: 410 });
+  }
   const rl = rateLimit(`events:receipt:${clientIp(req)}`, 12, 10 * 60 * 1000);
   if (!rl.ok) {
     return NextResponse.json(

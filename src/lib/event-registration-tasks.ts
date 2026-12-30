@@ -11,6 +11,10 @@ export function runEventRegistrationTasks(
   event: EventCampaign,
   registration: EventRegistrationRecord
 ) {
+  const paid = registration.payment?.status === "paid" ? registration.payment : undefined;
+  const paidNote = paid
+    ? `مدفوع ${paid.amount} ر.س (${[paid.method, paid.card && `**** ${paid.card}`].filter(Boolean).join(" ")})، رقم التفويض: ${paid.authCode ?? "—"}، المرجع: ${paid.reference ?? "—"}`
+    : "";
   const bgTasks: Promise<unknown>[] = [
     notifyNewBooking({
       id: registration.id,
@@ -19,7 +23,7 @@ export function runEventRegistrationTasks(
       email: registration.email,
       company: `فعالية: ${event.titleAr}`,
       groupSize: registration.groupSize,
-      notes: registration.notes,
+      notes: [registration.notes, paidNote].filter(Boolean).join(" | "),
       preferredAt: registration.eventDate,
       status: registration.status,
       source: "website",

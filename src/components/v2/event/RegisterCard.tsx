@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import {
   Calendar,
@@ -20,7 +20,7 @@ import {
 import { downloadIcsFile, type TicketDetails } from "@/lib/calendar-wallet";
 import { downloadTicketImage } from "@/lib/ticket-canvas";
 import { buildTicketQrPayload } from "@/lib/ticket-qr";
-import { trackContactClick, trackEventRegistration } from "@/lib/analytics";
+import { trackContactClick, trackEventPurchase, trackEventRegistration } from "@/lib/analytics";
 import type { EventRegistrationRecord, PublicEventCampaign } from "@/lib/events-types";
 import { Band, useL } from "../kit";
 import { PolicyNote } from "../PolicyLinks";
@@ -28,6 +28,9 @@ import { WA } from "../Top";
 import EventFields from "./EventFields";
 import TierRegister from "./TierRegister";
 import RequestReceived from "./RequestReceived";
+import NightTicket from "./NightTicket";
+import PayRequest from "./PayRequest";
+import { requestPayment, requestStatus } from "./pay-client";
 
 export function formatEventDate(iso: string, ar: boolean): string {
   const d = new Date(iso);
@@ -61,6 +64,7 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
   const [error, setError] = useState("");
   const [issuedReg, setIssuedReg] = useState<EventRegistrationRecord | null>(null);
   const [quoteToken, setQuoteToken] = useState("");
+  const [returned, setReturned] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [downloadingPng, setDownloadingPng] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
@@ -113,6 +117,58 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
 
   // Guests leave for their bank app and come back: the page may have reloaded, so the request is kept on this device.
   const storeKey = `ev-request:${event.slug}`;
+  /** Moyasar's answer, as recorded by the server. Reports a purchase once, however often the page is opened. */
+  const settled = useCallback((reg: EventRegistrationRecord) => {
+    setIssuedReg(reg);
+    if (reg.payment?.status !== "paid") return;
+    setReturned(false);
+    try {
+      // The ticket stays on this device, so a reload does not lose what was paid for.
+      const kept = JSON.parse(localStorage.getItem(storeKey) ?? "null") as { reg?: { id: string }; token?: string } | null;
+      localStorage.setItem(storeKey, JSON.stringify({ reg, token: kept?.reg?.id === reg.id ? kept.token : "" }));
+      const seen = `ev-paid:${reg.id}`;
+      if (localStorage.getItem(seen)) return;
+      localStorage.setItem(seen, "1");
+    } catch {
+      // Private browsing: a repeat carries the same event id, so the ad platforms drop it.
+    }
+    trackEventPurchase({ id: reg.id, slug: event.slug, title: event.titleAr, guests: reg.groupSize }, reg.payment.amount);
+  }, [storeKey, event.slug, event.titleAr]);
+
+  // Back from the payment page. The address only says the guest returned; the server says whether they paid.
+  useEffect(() => {
+    if (!event.payOnline) return;
+    const url = new URL(window.location.href);
+    const how = url.searchParams.get("payment");
+    let kept: { reg?: EventRegistrationRecord; token?: string } | null = null;
+    try {
+      kept = JSON.parse(localStorage.getItem(storeKey) ?? "null");
+    } catch {
+      // The cookie below still identifies the request.
+    }
+    if (!how && !kept?.reg?.id) return;
+    if (how) {
+      url.searchParams.delete("payment");
+      window.history.replaceState(window.history.state, "", url);
+      setReturned(how === "done");
+    }
+    // The cookie names the request that just came back; the copy on this device may be an older one.
+    void (async () => {
+      const fromCookie = how ? await requestStatus(event.slug) : null;
+      const data = fromCookie?.registration ? fromCookie : await requestStatus(event.slug, kept?.reg?.id, kept?.token);
+      if (data.registration) {
+        setQuoteToken(data.registration.id === kept?.reg?.id ? kept?.token ?? "" : "");
+        settled(data.registration);
+        if (how) requestAnimationFrame(toCard);
+      } else if (data.code === 404 && kept?.reg?.isLead) {
+        // Staff deleted it, or its key expired: start clean rather than offer a payment that cannot work.
+        keep(null);
+      }
+    })().catch(() => undefined);
+    // Runs once per page load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [event.payOnline, event.slug, storeKey]);
+
   useEffect(() => {
     try {
       const kept = JSON.parse(localStorage.getItem(storeKey) ?? "null") as { reg?: EventRegistrationRecord; token?: string } | null;
@@ -134,13 +190,15 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
     }
   }
 
+  function toCard() {
+    const top = (cardRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 90;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }
+
   function showTicket(reg: EventRegistrationRecord, token = "") {
     keep(reg, token);
     trackEventRegistration({ id: reg.id, slug: event.slug, title: event.titleAr, guests: reg.groupSize });
-    requestAnimationFrame(() => {
-      const top = (cardRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY - 90;
-      window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
-    });
+    requestAnimationFrame(toCard);
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -161,7 +219,18 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
         ok?: boolean;
         error?: string;
         registration?: EventRegistrationRecord;
+        quote?: { id: string; token: string };
       };
+      if (res.ok && body.quote) {
+        const started = await requestPayment(event.slug, body.quote.id, body.quote.token, ar ? "ar" : "en");
+        if (started.registration && started.url) {
+          showTicket(started.registration, body.quote.token);
+          window.location.assign(started.url);
+          return;
+        }
+        body.registration = started.registration;
+        body.error = started.error;
+      }
       if (!res.ok || !body.registration) {
         setError(body.error || L("تعذر إتمام التسجيل. حاول مرة أخرى.", "Could not complete registration."));
         return;
@@ -171,6 +240,26 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
       setError(L("تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.", "Connection failed. Please retry."));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  /** The same picture that goes out on WhatsApp; false when the server cannot give it. */
+  async function saveServerPicture(id: string): Promise<boolean> {
+    try {
+      const { image } = await requestStatus(event.slug, id, quoteToken);
+      const res = image ? await fetch(image) : null;
+      if (!res?.ok) return false;
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `alghdeer-${id}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -198,7 +287,15 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
 
   return (
     <div ref={cardRef}>
-            {issuedReg?.status === "pending" ? (
+            {issuedReg?.status === "pending" && event.payOnline && issuedReg.totalPrice && !issuedReg.receipts?.length ? (
+              <div className="ev-card relative overflow-hidden rounded-[26px] border-[1.5px] border-[rgba(140,106,28,0.32)] bg-[#FBF5E6]/95 shadow-[0_24px_60px_rgba(40,25,10,0.14)]">
+                <Band className="w-full" />
+                <div className="p-6 sm:p-9 md:p-11">
+                  <PayRequest key={`${issuedReg.id}:${returned}`} reg={issuedReg} token={quoteToken} title={eventTitle} date={formattedDate} returned={returned} onChange={settled} onAgain={() => { keep(null); setReturned(false); setAnswers({}); }} />
+                </div>
+                <Band className="w-full" />
+              </div>
+            ) : issuedReg?.status === "pending" ? (
               <div className="ev-card relative overflow-hidden rounded-[26px] border-[1.5px] border-[rgba(140,106,28,0.32)] bg-[#FBF5E6]/95 shadow-[0_24px_60px_rgba(40,25,10,0.14)]">
                 <Band className="w-full" />
                 <div className="p-6 sm:p-9 md:p-11">
@@ -206,6 +303,19 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
                 </div>
                 <Band className="w-full" />
               </div>
+            ) : issuedReg && ticketDetails && event.sections.some((s) => s.layout === "posters") ? (
+              <NightTicket
+                reg={issuedReg}
+                title={eventTitle}
+                date={formattedDate}
+                qrPayload={buildTicketQrPayload({ id: ticketDetails.id, name: ticketDetails.name, preferredAt: ticketDetails.preferredAt })}
+                waUrl={waConfirmUrl}
+                onSave={async () => {
+                  if (!(await saveServerPicture(issuedReg.id))) await handleSavePng();
+                }}
+                onCalendar={() => downloadIcsFile(ticketDetails)}
+                onAgain={() => { keep(null); setReturned(false); setAnswers({}); }}
+              />
             ) : issuedReg && ticketDetails ? (
               <div className="ev-ticket relative overflow-hidden border-2 border-[#1F1812]/25 bg-[#F4EAD2] shadow-[0_30px_70px_rgba(40,25,10,0.2)]">
                 {/* Decorative corner notches */}
@@ -268,7 +378,9 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
                           />
                           <div>
                             <p className={issuedReg.status === "confirmed" ? "text-emerald-800 font-black" : "text-[#B5382A] font-black"}>
-                              {issuedReg.status === "confirmed"
+                              {issuedReg.status === "confirmed" && issuedReg.payment?.status === "paid"
+                                ? L("تم الدفع وتأكد حجزك. تصلك التذكرة على الواتساب.", "Paid and confirmed. Your ticket is on its way on WhatsApp.")
+                                : issuedReg.status === "confirmed"
                                 ? L(
                                     "تذكرتك مؤكدة ورمز QR مفعّل مباشرة عند البوابة.",
                                     "Your pass is confirmed and QR is active at the gate."
@@ -436,13 +548,14 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
                           className="w-full py-3 px-4 bg-[#25D366] hover:bg-[#1faa53] text-black font-black text-xs flex items-center justify-center gap-2 transition-colors shadow-lg"
                         >
                           <MessageCircle size={16} className="fill-black text-transparent shrink-0" />
-                          <span>{L("تأكيد عبر واتساب", "Confirm via WhatsApp")}</span>
+                          <span>{issuedReg.payment?.status === "paid" ? L("تواصل معنا على الواتساب", "Message us on WhatsApp") : L("تأكيد عبر واتساب", "Confirm via WhatsApp")}</span>
                         </a>
 
                         <button
                           type="button"
                           onClick={() => {
-                            setIssuedReg(null);
+                            keep(null);
+                            setReturned(false);
                             setAnswers({});
                           }}
                           className="inline-flex items-center justify-center gap-1.5 w-full py-1.5 text-[11px] text-[#F4EAD2]/85 hover:text-white underline font-bold"
@@ -486,7 +599,7 @@ export default function RegisterCard({ event }: { event: PublicEventCampaign }) 
                       </a>
                     </div>
                   ) : event.ticketTypes.length > 0 ? (
-                    <TierRegister event={event} onIssued={showTicket} />
+                    <TierRegister event={event} onIssued={showTicket} onPaying={showTicket} />
                   ) : (
                     <form onSubmit={handleSubmit} className="space-y-6">
                       {/* Hidden Honeypot */}
