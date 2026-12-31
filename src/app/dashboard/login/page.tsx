@@ -31,7 +31,8 @@ export default function StaffLoginPage() {
         );
         return;
       }
-      window.location.href = "/dashboard";
+      const { next } = (await res.json().catch(() => ({}))) as { next?: string };
+      window.location.href = next === "/gate" ? next : "/dashboard";
     } catch {
       setError("تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مجدداً.");
     } finally {

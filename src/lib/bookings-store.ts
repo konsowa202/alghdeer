@@ -470,7 +470,7 @@ export type CheckInResult =
 export async function recordBookingCheckIn(
   id: string,
   deltaInput: number,
-  staffAccessToken: string,
+  staffAccessToken: string | undefined,
   staffUserId?: string
 ): Promise<CheckInResult> {
   const delta = Math.trunc(deltaInput);
