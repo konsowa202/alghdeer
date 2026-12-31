@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import jsQR from "jsqr";
-import { Camera, CheckCircle2, LogOut, Minus, Plus, QrCode, RotateCcw, ShieldAlert } from "lucide-react";
+import { Camera, CheckCircle2, LogOut, Minus, Plus, QrCode, RotateCcw, ShieldAlert, SwitchCamera } from "lucide-react";
 import { formatDateTime } from "@/lib/format-date";
 
 type GateTicket = {
@@ -37,10 +37,14 @@ export default function GatePanel() {
   const [lastGiven, setLastGiven] = useState(0);
   const [code, setCode] = useState("");
   const [cameraOn, setCameraOn] = useState(false);
+  const [facing, setFacing] = useState<"environment" | "user">("environment");
+  const [canFlip, setCanFlip] = useState(false);
   const [cameraError, setCameraError] = useState("");
   const videoRef = useRef<HTMLVideoElement | null>(null);
   // The camera keeps running behind an open ticket, but reads nothing until the next one.
   const pausedRef = useRef(false);
+  // The ticket just closed may still be in front of the camera, so it is skipped for a moment.
+  const closedRef = useRef({ code: "", until: 0 });
   const audioRef = useRef<AudioContext | null>(null);
 
   const signal = useCallback((good: boolean) => {
@@ -93,6 +97,7 @@ export default function GatePanel() {
     setError("");
     setCode("");
     setLastGiven(0);
+    closedRef.current.until = Date.now() + 3000;
     pausedRef.current = false;
     void videoRef.current?.play().catch(() => {});
   }
@@ -162,7 +167,11 @@ export default function GatePanel() {
       const video = videoRef.current;
       if (video && !pausedRef.current && video.readyState >= 2 && video.videoWidth > 0) {
         const value = await read(video).catch(() => "");
-        if (value && !cancelled && !pausedRef.current) await open(value);
+        const justClosed = value === closedRef.current.code && Date.now() < closedRef.current.until;
+        if (value && !justClosed && !cancelled && !pausedRef.current) {
+          closedRef.current = { code: value, until: 0 };
+          await open(value);
+        }
       }
       if (!cancelled) timer = window.setTimeout(loop, 150);
     }
@@ -171,7 +180,7 @@ export default function GatePanel() {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("unsupported");
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
           audio: false,
         });
         if (cancelled) return stream.getTracks().forEach((t) => t.stop());
@@ -180,6 +189,9 @@ export default function GatePanel() {
           await videoRef.current.play().catch(() => {});
         }
         void loop();
+        // Devices are only listed in full once the camera has been allowed.
+        const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+        if (!cancelled) setCanFlip(devices.filter((d) => d.kind === "videoinput").length > 1);
       } catch (err) {
         if (cancelled) return;
         setCameraError(cameraMessage(err));
@@ -192,7 +204,7 @@ export default function GatePanel() {
       window.clearTimeout(timer);
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [cameraOn, open]);
+  }, [cameraOn, facing, open]);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
@@ -309,10 +321,20 @@ export default function GatePanel() {
 
         <section className={ticket ? "hidden" : "space-y-4"}>
           <div className="relative aspect-[3/4] max-h-[60vh] w-full overflow-hidden rounded-3xl border border-white/10 bg-black">
-            <video ref={videoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${cameraOn ? "" : "hidden"}`} />
+            <video ref={videoRef} autoPlay playsInline muted className={`h-full w-full object-cover ${cameraOn ? "" : "hidden"} ${facing === "user" ? "-scale-x-100" : ""}`} />
             {cameraOn ? (
               <>
                 <div className="pointer-events-none absolute inset-0 m-auto h-56 w-56 rounded-3xl border-4 border-[#e5c979] shadow-[0_0_0_999px_rgba(0,0,0,0.45)]" />
+                {canFlip ? (
+                  <button
+                    type="button"
+                    aria-label="قلب الكاميرا"
+                    onClick={() => setFacing((f) => (f === "environment" ? "user" : "environment"))}
+                    className="absolute left-4 top-4 flex h-14 w-14 items-center justify-center rounded-full bg-black/70 text-white"
+                  >
+                    <SwitchCamera size={24} />
+                  </button>
+                ) : null}
                 {error ? (
                   <button type="button" onClick={next} className="absolute inset-x-6 bottom-6 min-h-14 rounded-2xl bg-[#cba135] font-black text-black">
                     امسح تذكرة أخرى
