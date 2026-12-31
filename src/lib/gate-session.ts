@@ -6,8 +6,8 @@ import { cookies } from "next/headers";
  * user, so nothing in the dashboard or its APIs accepts it. Changing the hash signs everyone out.
  */
 export const GATE_EMAIL = "gate@alghder.com";
-const PASSWORD_SALT = "cce84441ff6744d90b5347fd6fb5ce0f";
-const PASSWORD_HASH = "29fd0c042f92b7f2cd06641ce1573236c67494639bbcdd0e4a9dd54cc0873513";
+const PASSWORD_SALT = "713f6bfd091d0b339588e85901dd4e6b";
+const PASSWORD_HASH = "101ef080fc03afb4df898984f0a13aa1f0f4fb6a03067ee2d9db4a62e02c8626";
 
 const COOKIE = "alghdeer_gate";
 const MAX_AGE_SEC = 48 * 60 * 60;
